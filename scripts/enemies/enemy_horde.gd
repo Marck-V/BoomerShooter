@@ -124,6 +124,12 @@ const MAX_ATTACKERS := 3
 const FLANK_SPREAD := deg_to_rad(110.0)     # furthest off the direct line it fans out
 const FLANK_MAX_HEIGHT_GAP := 1.5           # above this the player is on another level: take the direct route
 const FLANK_WALL_MARGIN := 1.0
+# Spots around the player (its waiting spot on the ring, its lane while closing in) must be on the player's level: see
+# _keep_on_level
+const LEVEL_STEP := 1.0                     # metres between checks on the way out to a spot
+const LEVEL_MAX_RISE := 0.6                 # a bigger height change between two checks is a ledge or a drop, not a slope
+const LEVEL_MAX_OFF_MESH := 0.5             # a check this far from the navigation mesh is past an edge
+const LEVEL_RECHECK_MOVE := 1.0             # the last answer is reused until either end moves this far
 const SLOT_HOLD_TIME := 4.0                 # gives up a slot it has not used in this long
 const RUN_ANIMATION := "Sprint"
 # Moving while it waits is a walk for the short shuffles and a jog to get to a spot further off, each sped up or
@@ -484,8 +490,8 @@ func _work_out_destination() -> Vector3:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var wall: Vector3 = hit["position"]
-		return Vector3(wall.x, goal.y, wall.z) - (point - goal).normalized() * FLANK_WALL_MARGIN
-	return point
+		point = Vector3(wall.x, goal.y, wall.z) - (point - goal).normalized() * FLANK_WALL_MARGIN
+	return _keep_on_level("ring", goal, point)
 
 
 # Where it runs at while closing in: not where the player is but where they are going (a little ahead of them, so it
@@ -518,7 +524,44 @@ func _approach_goal() -> Vector3:
 	if not hit.is_empty():
 		var wall: Vector3 = hit["position"]
 		point = Vector3(wall.x, player_at.y, wall.z) - offset.normalized() * FLANK_WALL_MARGIN
-	return point
+	return _keep_on_level("lane", player_at, point)
+
+
+# A spot near the player standing on a platform or ledge can lie past its edge, where the navigation mesh puts it on
+# the floor below: the grunt would go and wait down there instead of coming up (on the test room's 30° ramp, one in
+# three wandered off its side this way). Walks out from the player towards the spot over the mesh, staying at the
+# player's level, and stops at the first edge or ledge (slopes pass: their height changes a little at a time). Returns
+# the spot pulled back to the last good point. `cache_name` keeps one answer per kind of spot.
+var _level_cache := {}
+
+func _keep_on_level(cache_name: String, from: Vector3, to: Vector3) -> Vector3:
+	var cached = _level_cache.get(cache_name)
+	if cached != null and cached[0].distance_to(from) < LEVEL_RECHECK_MOVE and cached[1].distance_to(to) < LEVEL_RECHECK_MOVE:
+		return from.lerp(to, cached[2])
+	var map := nav.get_navigation_map()
+	if NavigationServer3D.map_get_iteration_id(map) == 0:
+		return to
+	var flat := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var level := NavigationServer3D.map_get_closest_point(map, from)
+	# Most spots are plainly on the player's level (open floor): mesh right under the spot, at the same height. Only
+	# the others get walked out to, which costs a lookup a metre
+	var at_spot := NavigationServer3D.map_get_closest_point(map, Vector3(to.x, level.y, to.z))
+	if Vector2(at_spot.x - to.x, at_spot.z - to.z).length() <= LEVEL_MAX_OFF_MESH and absf(at_spot.y - level.y) <= LEVEL_MAX_RISE:
+		_level_cache[cache_name] = [from, to, 1.0]
+		return to
+	var steps := maxi(1, ceili(flat.length() / LEVEL_STEP))
+	var share := 1.0
+	for i in range(1, steps + 1):
+		var check := from + flat * (float(i) / steps)
+		# Looked for at the level it is on, so past an edge the nearest mesh is the edge itself (far off to the side),
+		# not the floor below it
+		var mesh := NavigationServer3D.map_get_closest_point(map, Vector3(check.x, level.y, check.z))
+		if Vector2(mesh.x - check.x, mesh.z - check.z).length() > LEVEL_MAX_OFF_MESH or absf(mesh.y - level.y) > LEVEL_MAX_RISE:
+			share = float(i - 1) / steps
+			break
+		level = mesh
+	_level_cache[cache_name] = [from, to, share]
+	return from.lerp(to, share)
 
 
 # ---------------------------
