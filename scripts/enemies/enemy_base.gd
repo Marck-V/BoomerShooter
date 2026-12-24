@@ -286,6 +286,11 @@ const NAVMESH_MAX_HOVER := 0.75     # the same for height: it normally stands a 
 const NAVMESH_MAX_CORRECTION := 2.0 # further than this it isn't a drift (no mesh here, placed off it): leave it alone
 const NAVMESH_PROBE_UP := 1.0       # the upright line it checks for mesh: this far above its feet (the mesh floats
 const NAVMESH_PROBE_DOWN := 0.5     # about half a metre over the floor)...and this far below
+const NAVMESH_CACHE_MOVE := 0.1     # within one tick the mesh point found is reused unless the enemy has moved this far
+
+var _navmesh_here := Vector3.ZERO
+var _navmesh_here_from := Vector3.INF
+var _navmesh_here_frame := -1
 
 
 func _stay_on_navmesh() -> void:
@@ -312,12 +317,19 @@ func _stay_on_navmesh() -> void:
 
 # The navigation mesh where the enemy stands: the point of it closest to a short upright line through the enemy (see
 # _stay_on_navmesh for why not the point closest to its feet). Off the mesh, the nearest point of its edge.
+# Looked up once per physics tick: staying on the mesh and the chase's climb both ask for it, and the answer is the same.
 func navmesh_point_here() -> Vector3:
+	var frame := Engine.get_physics_frames()
+	if frame == _navmesh_here_frame and global_position.distance_squared_to(_navmesh_here_from) < NAVMESH_CACHE_MOVE * NAVMESH_CACHE_MOVE:
+		return _navmesh_here
+	_navmesh_here_from = global_position
 	var map := nav.get_navigation_map()
 	if NavigationServer3D.map_get_iteration_id(map) == 0:
 		return global_position   # the map isn't built yet (the level's first frames): treat where it stands as on it
-	return NavigationServer3D.map_get_closest_point_to_segment(map,
+	_navmesh_here = NavigationServer3D.map_get_closest_point_to_segment(map,
 			global_position + Vector3.UP * NAVMESH_PROBE_UP, global_position + Vector3.DOWN * NAVMESH_PROBE_DOWN)
+	_navmesh_here_frame = frame
+	return _navmesh_here
 
 
 # Roughly how much space the body takes up, in metres: x is its radius and y its height from the feet. Read from the
@@ -413,6 +425,18 @@ func chase_speed() -> float:
 
 func chase_faces_target() -> bool:
 	return false
+
+# How often (in physics ticks) the chase is worked out; in between the enemy carries on with its last decision. Every
+# tick unless an enemy says otherwise (EnemyHorde thinks less often far from the player, to fit more on screen).
+func chase_think_every() -> int:
+	return 1
+
+# Whether this tick is one of the enemy's thinking ticks when it thinks every `every` ticks. Each enemy is offset so
+# a crowd's thinking is spread over the ticks instead of landing on the same one.
+func thinks_this_tick(every: int) -> bool:
+	return every <= 1 or (Engine.get_physics_frames() + _tick_offset) % every == 0
+
+var _tick_offset := randi() % 60
 
 
 # ---------------------------

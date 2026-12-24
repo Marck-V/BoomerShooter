@@ -197,6 +197,16 @@ const STUCK_MIN_SPEED := 2.0                # it only counts as stuck while it w
 const STUCK_PROGRESS := 0.3                 # ...and actually gets less than this share of the way it meant to run
 const DETOUR_PROBE := 1.5                   # metres of free space a sidestep needs
 const DETOUR_LOOK_AHEAD := 3.0              # the way ahead counts as clear when this much of it is free
+# Thinking less often, to fit more grunts on screen: further than FAR_THINK_DISTANCE from the player it works its chase
+# out every FAR_THINK_EVERY ticks (20 times a second), carrying on with its last decision in between, and the attack
+# turn (claiming a turn, shuffling on the ring, run or jog) is looked at every TURN_CHECK_EVERY ticks. Its destination
+# is worked out once per tick however many things ask for it.
+const FAR_THINK_DISTANCE := 20.0
+const FAR_THINK_EVERY := 3
+const TURN_CHECK_EVERY := 2
+var _turn_delta := 0.0
+var _destination := Vector3.ZERO
+var _destination_frame := -1
 var stuck_for := 0.0                        # seconds into the current stuck check
 var stuck_from := Vector3.ZERO              # where it was when the check started
 var stuck_intended := 0.0                   # metres it has meant to run since
@@ -269,8 +279,19 @@ func _physics_process(delta):
 	super(delta)
 	if state == states["Chase"] and not _within_leash():
 		change_state("Idle")
-	_update_attack_turn(delta)
+	_turn_delta += delta
+	if thinks_this_tick(TURN_CHECK_EVERY):
+		_destination_frame = -1   # the turn can change where it should be (its spot, pressing in): work it out afresh
+		_update_attack_turn(_turn_delta)
+		_turn_delta = 0.0
 	_update_strafe(delta)
+
+
+func chase_think_every() -> int:
+	if not is_instance_valid(target):
+		return 1
+	var away := Vector2(target.global_position.x - global_position.x, target.global_position.z - global_position.z)
+	return FAR_THINK_EVERY if away.length() > FAR_THINK_DISTANCE else 1
 
 
 # Tells the strafe twist how the enemy actually moved (avoidance included) and whether it is walking or running
@@ -316,6 +337,7 @@ func _claim_attack_slot() -> bool:
 		return false
 	attack_slot_holders.append(self)
 	holds_attack_slot = true
+	_destination_frame = -1
 	slot_held_time = 0.0
 	return true
 
@@ -325,6 +347,7 @@ func release_attack_slot() -> void:
 		attack_slot_holders.erase(self)
 		holds_attack_slot = false
 		rejoin_ring = true
+		_destination_frame = -1
 		if is_inside_tree() and _others_waiting():
 			# Rest on the ring a while before going again: the ones that have been waiting get in first
 			var rest := attack_cooldown + randf_range(crowd_rest.x, crowd_rest.y)
@@ -432,6 +455,14 @@ func _assign_flank() -> void:
 
 
 func chase_destination() -> Vector3:
+	var frame := Engine.get_physics_frames()
+	if frame != _destination_frame:
+		_destination = _work_out_destination()
+		_destination_frame = frame
+	return _destination
+
+
+func _work_out_destination() -> Vector3:
 	var goal := _approach_goal()
 	if holds_attack_slot:
 		return _press_point() if _is_pressing() else goal

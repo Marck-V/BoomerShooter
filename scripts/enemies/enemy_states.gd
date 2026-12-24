@@ -37,7 +37,13 @@ class ChaseState:
 	var stuck_timer := 0.0  # Track how long we've been chasing without attacking
 	const PATH_UPDATE_INTERVAL := 0.2  # Update path every 0.2s instead of every frame
 	const STUCK_TIMEOUT := 5.0  # Give up after 5 seconds of chasing
-	
+	# Enemies far from the player work their chase out only every few ticks (see EnemyBase.chase_think_every) and carry
+	# on with their last decision in between: the same velocity handed to avoidance, and turning towards the same point
+	var think_delta := 0.0             # time since it last worked the chase out
+	var thought := false               # it has worked it out at least once since entering the chase
+	var thought_velocity := Vector3.ZERO
+	var thought_facing := Vector3.ZERO # the point it turns towards
+
 	func _init(e):
 		enemy = e
 	
@@ -50,6 +56,8 @@ class ChaseState:
 		heading = Vector3.ZERO
 		planned = Vector3.ZERO
 		path_size = -1   # both chases follow the path from its start again
+		think_delta = 0.0
+		thought = false
 		# ...and asks for its path straight away, not after the first PATH_UPDATE_INTERVAL spent standing in the sprint
 		if enemy.has_method("smooth_chase") and enemy.smooth_chase():
 			path_update_timer = PATH_UPDATE_INTERVAL
@@ -69,9 +77,19 @@ class ChaseState:
 					# Been chasing too long with the player out of reach, return to idle and wait for them to come closer
 					enemy.change_state("Idle")
 					return
-		
+
+		think_delta += _delta
+		if thought and not enemy.thinks_this_tick(enemy.chase_think_every()):
+			enemy.velocity = thought_velocity
+			enemy.should_move = true
+			_turn_towards(thought_facing, _delta)
+			_send_velocity()
+			return
+		var step := think_delta   # everything worked out below covers the ticks since it last thought
+		think_delta = 0.0
+
 		# --- Throttled Pathfinding (reduce recalculations) ---
-		path_update_timer += _delta
+		path_update_timer += step
 		if path_update_timer >= PATH_UPDATE_INTERVAL:
 			path_update_timer = 0.0
 			enemy.nav.set_target_position(enemy.chase_destination())
@@ -79,7 +97,7 @@ class ChaseState:
 		var smooth: bool = enemy.has_method("smooth_chase") and enemy.smooth_chase()
 		var dir: Vector3
 		if smooth:
-			dir = _steer(_delta)
+			dir = _steer(step)
 		else:
 			var next_pos := _path_aim()
 			var to_next: Vector3 = next_pos - enemy.global_position
@@ -91,7 +109,7 @@ class ChaseState:
 			if last_direction == Vector3.ZERO:
 				last_direction = raw_dir
 			else:
-				last_direction = last_direction.lerp(raw_dir, _delta * 8.0)  # Smooth direction blend
+				last_direction = last_direction.lerp(raw_dir, step * 8.0)  # Smooth direction blend
 
 			dir = last_direction.normalized()
 
@@ -130,36 +148,12 @@ class ChaseState:
 		else:
 			to_target = enemy.global_position + dir
 		
-		# --- Smooth Horizontal rotation ---
-		var enemy_pos = enemy.global_position
-		enemy_pos.y = 0
-		var target_pos = to_target
-		target_pos.y = 0
-		var forward_dir = (target_pos - enemy_pos)
-		
-		if forward_dir.length() > 0.001:
-			forward_dir = forward_dir.normalized()
-			var target_basis = Basis.looking_at(forward_dir, Vector3.UP)
-			target_basis = target_basis.rotated(Vector3.UP, deg_to_rad(180))
-			
-			# Faster rotation - increase multiplier (10-15 for snappy turns). The smooth chase uses the frame-rate
-			# independent form of the same blend.
-			var turn_weight: float = _delta * enemy.rotation_speed * 2.0
-			if smooth:
-				turn_weight = 1.0 - exp(-_delta * enemy.rotation_speed * 2.0)
-			enemy.global_transform.basis = enemy.global_transform.basis.slerp(target_basis, turn_weight)
-		
-		# Once the agent counts its path as finished (a metre short of the target) avoidance hands back no velocity
-		# at all, so the smooth chase moves the last bit itself; avoidance is still told where it is going, so the
-		# others keep steering round it
-		var last_stretch: bool = smooth and enemy.nav.is_navigation_finished()
-		if enemy.nav.avoidance_enabled and not last_stretch:
-			enemy.nav.set_velocity(enemy.velocity)
-		else:
-			if enemy.nav.avoidance_enabled:
-				enemy.nav.set_velocity_forced(enemy.velocity)
-			enemy._on_velocity_computed(enemy.velocity)
-		
+		thought = true
+		thought_velocity = enemy.velocity
+		thought_facing = to_target
+		_turn_towards(to_target, _delta)
+		_send_velocity()
+
 		# --- Lunge: enemies that have one use it while closing in from range ---
 		if enemy.has_method("should_lunge") and enemy.should_lunge():
 			enemy.change_state("Lunge")
@@ -210,6 +204,38 @@ class ChaseState:
 			else:
 				break
 		return path[path_index]
+
+	# Turns the enemy towards a point on the flat
+	func _turn_towards(to_target: Vector3, delta: float) -> void:
+		var enemy_pos = enemy.global_position
+		enemy_pos.y = 0
+		var target_pos = to_target
+		target_pos.y = 0
+		var forward_dir = (target_pos - enemy_pos)
+		if forward_dir.length() > 0.001:
+			forward_dir = forward_dir.normalized()
+			var target_basis = Basis.looking_at(forward_dir, Vector3.UP)
+			target_basis = target_basis.rotated(Vector3.UP, deg_to_rad(180))
+
+			# Faster rotation - increase multiplier (10-15 for snappy turns). The smooth chase uses the frame-rate
+			# independent form of the same blend.
+			var turn_weight: float = delta * enemy.rotation_speed * 2.0
+			if enemy.has_method("smooth_chase") and enemy.smooth_chase():
+				turn_weight = 1.0 - exp(-delta * enemy.rotation_speed * 2.0)
+			enemy.global_transform.basis = enemy.global_transform.basis.slerp(target_basis, turn_weight)
+
+	# Once the agent counts its path as finished (a metre short of the target) avoidance hands back no velocity
+	# at all, so the smooth chase moves the last bit itself; avoidance is still told where it is going, so the
+	# others keep steering round it
+	func _send_velocity() -> void:
+		var smooth: bool = enemy.has_method("smooth_chase") and enemy.smooth_chase()
+		var last_stretch: bool = smooth and enemy.nav.is_navigation_finished()
+		if enemy.nav.avoidance_enabled and not last_stretch:
+			enemy.nav.set_velocity(enemy.velocity)
+		else:
+			if enemy.nav.avoidance_enabled:
+				enemy.nav.set_velocity_forced(enemy.velocity)
+			enemy._on_velocity_computed(enemy.velocity)
 
 	func _steer(delta: float) -> Vector3:
 		var nav: NavigationAgent3D = enemy.nav
