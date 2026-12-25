@@ -11,10 +11,11 @@ Writes:
 The colours are vertex colours. Godot's glTF importer doesn't switch them on, so hand_boss.glb.import swaps the
 material for models/hand_boss/hand_boss_material.tres (and loops Idle). Re-exporting keeps those import settings.
 
-How it's built: each finger, the thumb and the palm with the forearm are separate shells. Each shell is a few
-convex hulls (capsules between the joints, bumps on the knuckles) melted together with a voxel remesh, smoothed,
-then decimated down to a few hundred triangles, which gives the crystalline facets. Keeping them separate means a
-finger's weights can only come from its own bones, so fingers never drag their neighbours when they curl.
+How it's built: each finger, the thumb's two outer segments and the palm with the forearm (and the thumb's
+metacarpal and muscles) are separate shells. Each shell is a few convex hulls (capsules between the joints, bumps on
+the knuckles) melted together with a voxel remesh, smoothed, then decimated down to a few hundred triangles, which
+gives the crystalline facets. Keeping them separate means a finger's weights can only come from its own bones, so
+fingers never drag their neighbours when they curl. The nails are laid onto the finished finger shells.
 
 Rest pose: palm facing down, fingers pointing along +Y in Blender (forward, -Z, in Godot), forearm behind.
 Every bone's local X is its bend axis: a negative X rotation curls a finger towards the palm.
@@ -49,11 +50,16 @@ FINGERS = [
     ("ring", v(0.048, 0.44, 0.005), v(0.08, 1, 0), (0.205, 0.125, 0.088), (0.049, 0.044, 0.039, 0.031)),
     ("pinky", v(0.138, 0.40, -0.005), v(0.19, 1, 0), (0.16, 0.095, 0.080), (0.043, 0.038, 0.034, 0.027)),
 ]
-THUMB_BASE = v(-0.085, 0.06, -0.02)
-THUMB_META_END = v(-0.20, 0.19, -0.035)
-THUMB_DIR = v(-0.5, 0.85, -0.05)
-THUMB_LENGTHS = (0.12, 0.095)
-THUMB_RADII = (0.066, 0.056, 0.049, 0.038)
+# The thumb's metacarpal starts right by the wrist, like a real one, so the thumb grows out of the hand instead of
+# out of the side of the palm
+THUMB_BASE = v(-0.095, 0.045, -0.07)
+THUMB_META_END = v(-0.215, 0.175, -0.045)
+THUMB_DIR = v(-0.45, 0.88, -0.08)
+THUMB_LENGTHS = (0.144, 0.114)  # long enough to fold across the curled fingers in a fist
+THUMB_RADII = (0.07, 0.057, 0.049, 0.038)
+THENAR_RADIUS = 0.085  # the mound of muscle under the thumb (abductor and flexor pollicis brevis)
+THENAR_DROP = 0.03  # how far it sits towards the palm side
+DORSAL_RADIUS = 0.05  # the bulge on the back of the hand between thumb and index (first dorsal interosseous)
 THUMB_UP = v(-0.6, 0.0, 0.8)  # the way the thumbnail faces
 FINGER_UP = v(0, 0, 1)
 FLATTEN = 0.85  # fingers are a bit wider than they are tall
@@ -183,23 +189,34 @@ def seg_dist(p, a, b):
     return (p - (a + ab * t)).length
 
 
-def assign_weights(obj, segments):
+def assign_weights(obj, segments, sharpness=4, smooth=0):
     """Weights each vertex to the nearby bone segments, falling off sharply, so joints blend over about a
-    finger's width. segments: (bone name, head, tail)."""
-    groups = {}
-    for bone_name, _, _ in segments:
-        if bone_name not in groups:
-            groups[bone_name] = obj.vertex_groups.new(name=bone_name)
+    finger's width. segments: (bone name, head, tail); a bone can have several. Lower sharpness spreads the blend;
+    smooth then averages each vertex's weights with its neighbours that many times, so the blend follows the
+    surface instead of straight-line distance."""
+    names = list(dict.fromkeys(bone_name for bone_name, _, _ in segments))
+    weights = []
     for vert in obj.data.vertices:
-        raw = {}
+        raw = dict.fromkeys(names, 0.0)
         for bone_name, a, b in segments:
-            w = 1.0 / (seg_dist(vert.co, a, b) ** 2 + 1e-7) ** 4
-            raw[bone_name] = max(raw.get(bone_name, 0.0), w)
+            raw[bone_name] = max(raw[bone_name], 1.0 / (seg_dist(vert.co, a, b) ** 2 + 1e-7) ** sharpness)
         total = sum(raw.values())
-        for bone_name, w in raw.items():
-            w /= total
-            if w > 0.01:
-                groups[bone_name].add([vert.index], w, "REPLACE")
+        weights.append([raw[n] / total for n in names])
+    if smooth:
+        neighbours = [[] for _ in obj.data.vertices]
+        for e in obj.data.edges:
+            a, b = e.vertices
+            neighbours[a].append(b)
+            neighbours[b].append(a)
+        for _ in range(smooth):
+            weights = [[0.5 * row[k] + 0.5 * sum(weights[j][k] for j in near) / max(1, len(near))
+                        for k in range(len(names))] for row, near in zip(weights, neighbours)]
+    groups = [obj.vertex_groups.new(name=n) for n in names]
+    for index, row in enumerate(weights):
+        total = sum(row)
+        for group, w in zip(groups, row):
+            if w / total > 0.01:
+                group.add([index], w / total, "REPLACE")
 
 
 # ---------------------------------------------------------------------------------------------------------- colour
@@ -256,17 +273,40 @@ def finger_hulls(joints, radii, up):
     return hulls
 
 
-def nail_hull(joints, radii, up):
+# A short, squarish nail cut straight across just past the tip: (t along the last segment, half width as a share
+# of the tip radius). The rest is in shares of the tip radius too.
+NAIL_PROFILE = ((0.42, 0.52), (0.52, 0.66), (0.8, 0.68), (1.0, 0.68), (1.05, 0.64))
+NAIL_LIFT = 0.1  # above the skin, enough to clear the facet jitter
+NAIL_THICKNESS = 0.14
+NAIL_CUTICLE = 0.04  # the base tucks this much under the skin
+NAIL_DROOP = 0.15  # how much the free edge dips as it carries on past the fingertip
+
+
+def nail_hull(joints, radii, up, finger):
+    """Lays the nail onto the finger shell's real surface (smoothing leaves it thinner than its radii) by casting down
+    onto it, so the nail follows the finger's curve instead of capping it. Past the tip the free edge carries straight
+    on rather than wrapping round the fingertip, which is what made the old nails look clubbed."""
+    from mathutils.bvhtree import BVHTree
+    surface = BVHTree.FromPolygons([vt.co.copy() for vt in finger.data.vertices],
+                                   [list(pg.vertices) for pg in finger.data.polygons])
     a, b = joints[-2], joints[-1]
     side, fwd, u = frame(b - a, up)
     r = radii[-1]
+    edge = {}
     pts = []
-    for t, width, lift in ((0.30, 0.55, 0.92), (0.60, 0.78, 0.96), (0.95, 0.80, 0.92), (1.22, 0.62, 0.55)):
+    for t, width in NAIL_PROFILE:
         centre = lerp(a, b, t)
         for s in (-1.0, -0.5, 0.0, 0.5, 1.0):
-            top = r * FLATTEN * lift + r * 0.24 * (1 - 0.6 * s * s)
-            for h in (top, r * FLATTEN * lift - r * 0.08):
-                pts.append(centre + side * s * width * r + u * h)
+            across = side * s * width * r
+            if t <= 1.0:
+                hit = surface.ray_cast(centre + across + u * r * 3, -u)[0]
+                height = (hit - centre).dot(u) if hit is not None else r * 0.6
+                edge[s] = (t, height)
+            else:
+                t0, h0 = edge[s]
+                height = h0 - (t - t0) * (b - a).length * NAIL_DROOP
+            top = height + r * (NAIL_LIFT - (NAIL_CUTICLE if t == NAIL_PROFILE[0][0] else 0.0))
+            pts += [centre + across + u * top, centre + across + u * (top - r * NAIL_THICKNESS)]
     return pts
 
 
@@ -282,8 +322,24 @@ def build_mesh(rng):
         side, fwd, u = frame(direction, FINGER_UP)
         palm += blob(knuckle - fwd * 0.015, radii[0] * 1.08, side, fwd, u)
     hulls.append(palm)
-    obj = build_shell("palm", hulls, 0.045, 0.006, rng)
-    assign_weights(obj, [("forearm", ELBOW, WRIST), ("hand", WRIST, FINGERS[1][1])])
+    # The thumb's metacarpal and the muscle around it are part of the palm shell, so the remesh melts them into the
+    # hand. Weighted to thumb_0, they move with the thumb.
+    thumb = thumb_joints()
+    side, fwd, u = frame(thumb[1] - thumb[0], THUMB_UP)
+    hulls.append(blob(thumb[0], THUMB_RADII[0], side, fwd, u) + blob(thumb[1], THUMB_RADII[1], side, fwd, u))
+    mound = lerp(thumb[0], thumb[1], 0.42) + v(0.035, 0, -THENAR_DROP)
+    hulls.append(blob(mound, THENAR_RADIUS, side, fwd, u, 0.75)
+                 + blob(lerp(thumb[0], v(-0.03, 0.03, -0.03), 0.5), THENAR_RADIUS * 0.8, side, fwd, u, 0.7))
+    index_knuckle = FINGERS[0][1]
+    hulls.append(blob(thumb[1] + v(0.02, 0.0, -0.005), 0.034, side, fwd, u, 0.6)  # the web to the index finger
+                 + blob(index_knuckle + v(-0.01, -0.05, -0.01), 0.04, side, fwd, u, 0.6))
+    hulls.append(blob(lerp(thumb[1], index_knuckle, 0.45) + v(0.01, -0.06, 0.03), DORSAL_RADIUS, side, fwd, u, 0.7))
+    obj = build_shell("palm", hulls, 0.04, 0.006, rng)
+    # The hand bone runs down every metacarpal, so the skin between the thumb and the index stays with the hand when
+    # the thumb folds across the palm instead of being dragged along by thumb_0 (that stretched it into spikes).
+    # The soft, smoothed falloff spreads the fold over the web instead of stretching a narrow band of it.
+    palm_segments = [("forearm", ELBOW, WRIST)] + [("hand", WRIST, knuckle) for _, knuckle, _, _, _ in FINGERS]
+    assign_weights(obj, palm_segments + [("thumb_0", thumb[0], thumb[1])], sharpness=1.2, smooth=20)
     paint(obj, lambda p, n, r: body_colour(p, r), rng)
     shells.append(obj)
 
@@ -296,22 +352,20 @@ def build_mesh(rng):
         assign_weights(obj, segs)
         paint(obj, lambda p, n, r: body_colour(p, r), rng)
         shells.append(obj)
-        nails.append((name, joints, radii, FINGER_UP))
+        nails.append((name, joints, radii, FINGER_UP, obj))
 
-    joints = thumb_joints()
-    hulls = finger_hulls(joints, THUMB_RADII, THUMB_UP)
-    side, fwd, u = frame(joints[1] - joints[0], THUMB_UP)
-    hulls.append(blob(lerp(joints[0], joints[1], 0.45) - u * 0.02, 0.06, side, fwd, u))  # the ball of the thumb
-    obj = build_shell("thumb", hulls, 0.028, 0.0035, rng)
-    segs = [("hand", v(-0.02, 0.0, 0.0), joints[0])]
-    segs += [(f"thumb_{i}", joints[i], joints[i + 1]) for i in range(3)]
+    # Only the thumb's two phalanges are their own shell, sunk into its knuckle like the fingers
+    joints = thumb
+    obj = build_shell("thumb", finger_hulls(joints[1:], THUMB_RADII[1:], THUMB_UP), 0.028, 0.0035, rng)
+    segs = [("thumb_0", lerp(joints[0], joints[1], 0.5), joints[1])]
+    segs += [(f"thumb_{i}", joints[i], joints[i + 1]) for i in (1, 2)]
     assign_weights(obj, segs)
     paint(obj, lambda p, n, r: body_colour(p, r), rng)
     shells.append(obj)
-    nails.append(("thumb", joints, THUMB_RADII, THUMB_UP))
+    nails.append(("thumb", joints, THUMB_RADII, THUMB_UP, obj))
 
-    for name, joints, radii, up in nails:
-        obj = build_shell(f"{name}_nail", [nail_hull(joints, radii, up)], None, 0.0, rng)
+    for name, joints, radii, up, finger in nails:
+        obj = build_shell(f"{name}_nail", [nail_hull(joints, radii, up, finger)], None, 0.0, rng)
         distal = f"{name}_3" if name != "thumb" else "thumb_2"
         obj.vertex_groups.new(name=distal).add([vt.index for vt in obj.data.vertices], 1.0, "REPLACE")
         nail_up = frame(joints[-1] - joints[-2], up)[2]
@@ -431,12 +485,15 @@ OPEN = {}
 RELAXED = {**curl(-8, -12, -8), "thumb_1": (-6, 0, 0), "thumb_2": (-8, 0, 0)}
 IDLE_B = {**curl(-14, -20, -12), **curl(-4, -6, -4, ("index",)), "thumb_1": (-10, 0, 0), "thumb_2": (-14, 0, 0),
           "hand": (-4, 0, 0)}
-FIST = {**curl(-82, -100, -62), "thumb_0": (-10, 0, -25), "thumb_1": (-35, 0, 0), "thumb_2": (-50, 0, 0)}
-POINT = {**FIST, **curl(-4, -4, -2, ("index",))}
+# In the fist and the point the thumb folds across the curled fingers' middle segments, the way a real fist closes
+# (angles found by an IK search that lays the thumb on the fingers without passing through them)
+FIST = {**curl(-94, -112, -74), "thumb_0": (-46, -6, 14), "thumb_1": (-3, 0, -15), "thumb_2": (-43, 0, 0)}
+POINT = {**FIST, **curl(-4, -4, -2, ("index",)), "thumb_0": (-46, -16, 20), "thumb_1": (0, 0, -5), "thumb_2": (-53, 0, 0)}
 # Point with the fingertip pressed into the floor: the tip joint buckles back, the middle joint gives a little,
 # the wrist bends back against the push and the curled fingers clench
 POKE_PRESS = {**offset(FIST, curl(-6, -6, -4, ("middle", "ring", "pinky"))), "index_1": (-10, 0, 0),
-              "index_2": (-20, 0, 0), "index_3": (26, 0, 0), "hand": (10, 0, 0), "thumb_1": (-42, 0, 0)}
+              "index_2": (-20, 0, 0), "index_3": (26, 0, 0), "hand": (10, 0, 0),
+              **{k: x for k, x in POINT.items() if k.startswith("thumb")}}
 TOUCH = {  # the reference picture: index reaching down, the rest loosely curled
     **curl(-6, -6, -4, ("index",)),
     **curl(-28, -42, -28, ("middle",)),
