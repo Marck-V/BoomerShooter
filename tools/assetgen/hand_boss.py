@@ -57,8 +57,12 @@ THUMB_META_END = v(-0.215, 0.175, -0.045)
 THUMB_DIR = v(-0.45, 0.88, -0.08)
 THUMB_LENGTHS = (0.144, 0.114)  # long enough to fold across the curled fingers in a fist
 THUMB_RADII = (0.07, 0.057, 0.049, 0.038)
-THENAR_RADIUS = 0.085  # the mound of muscle under the thumb (abductor and flexor pollicis brevis)
-THENAR_DROP = 0.03  # how far it sits towards the palm side
+# The muscle under the thumb (abductor and flexor pollicis brevis). In a relaxed hand it is a long, low swell from the
+# heel of the hand towards the thumb that fades into the palm, not a round knob, so the flat hand's side view stays
+# nearly straight.
+THENAR_DEPTH = 0.03  # how far the swell reaches past the palm surface
+THENAR_PADS = ((0.15, 0.07, 0.09), (0.55, 0.06, 0.08))  # (along the metacarpal, half-width, half-length)
+THUMB_META_LIFT = 0.034  # the metacarpal's flesh sits this far towards the back of the hand (the bone doesn't move)
 DORSAL_RADIUS = 0.05  # the bulge on the back of the hand between thumb and index (first dorsal interosseous)
 THUMB_UP = v(-0.6, 0.0, 0.8)  # the way the thumbnail faces
 FINGER_UP = v(0, 0, 1)
@@ -326,10 +330,24 @@ def build_mesh(rng):
     # hand. Weighted to thumb_0, they move with the thumb.
     thumb = thumb_joints()
     side, fwd, u = frame(thumb[1] - thumb[0], THUMB_UP)
-    hulls.append(blob(thumb[0], THUMB_RADII[0], side, fwd, u) + blob(thumb[1], THUMB_RADII[1], side, fwd, u))
-    mound = lerp(thumb[0], thumb[1], 0.42) + v(0.035, 0, -THENAR_DROP)
-    hulls.append(blob(mound, THENAR_RADIUS, side, fwd, u, 0.75)
-                 + blob(lerp(thumb[0], v(-0.03, 0.03, -0.03), 0.5), THENAR_RADIUS * 0.8, side, fwd, u, 0.7))
+    lift = v(0, 0, THUMB_META_LIFT)
+    hulls.append(blob(thumb[0] + lift, THUMB_RADII[0], side, fwd, u) + blob(thumb[1] + lift * 0.5, THUMB_RADII[1], side, fwd, u))
+    # The thenar swell: two flat lens-shaped rings laid along the metacarpal, thin towards the palm side.
+    along = thumb[1] - thumb[0]
+    along.z = 0
+    along.normalize()
+    across = v(-along.y, along.x, 0)
+    pad = []
+    for t, half_width, half_length in THENAR_PADS:
+        centre = lerp(thumb[0], thumb[1], t) - across * 0.035
+        centre.z = THUMB_BASE.z - THENAR_DEPTH + 0.045
+        for i in range(16):
+            a = 2 * math.pi * i / 16
+            for shrink in (1.0, 0.7):
+                ring = centre + along * (math.cos(a) * half_length * shrink) + across * (math.sin(a) * half_width * shrink)
+                pad.append(ring + v(0, 0, 0.045))
+                pad.append(ring - v(0, 0, 0.045 if shrink < 1 else 0.025))
+    hulls.append(pad)
     index_knuckle = FINGERS[0][1]
     hulls.append(blob(thumb[1] + v(0.02, 0.0, -0.005), 0.034, side, fwd, u, 0.6)  # the web to the index finger
                  + blob(index_knuckle + v(-0.01, -0.05, -0.01), 0.04, side, fwd, u, 0.6))
