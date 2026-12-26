@@ -30,7 +30,8 @@ WORN_STEEL = (0.82, 0.84, 0.88)        # bare metal showing through where the bl
 WORN_COPPER = (0.93, 0.62, 0.40)
 ROUGH = (0.34, 0.27, 0.40)             # base roughness: dark steel, light steel, copper
 
-OFF_ATLAS = 5.0                        # UVs of faces that must not bake: far outside the image
+OFF_ATLAS = 5.0
+AO_DISTANCE = 0.05                     # occlusion only from things this close, in metres (the world setting matches)                        # UVs of faces that must not bake: far outside the image
 
 
 # ------------------------------------------------------------------------------------------------------- unwrap
@@ -60,6 +61,34 @@ def _unwrap(objects, metal_mats, margin):
             if mats[poly.material_index] not in metal_mats:
                 for index in poly.loop_indices:
                     layer.data[index].uv = (OFF_ATLAS, OFF_ATLAS)
+
+
+# ------------------------------------------------------------------------------------------------- split parts
+
+def _split_parts(objects):
+    """Separates every loose part of each object into its own object, so the edge and occlusion bakes see one part
+    at a time: where a part is sunk into another (a trigger into the body, a ring round a barrel) the joint then
+    reads as plain surface instead of a worn corner or a grimy crevice. Returns [(object, its pieces)]."""
+    groups = []
+    for ob in objects:
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.separate(type="LOOSE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        groups.append((ob, list(bpy.context.selected_objects)))
+    return groups
+
+
+def _join_parts(groups):
+    for ob, pieces in groups:
+        bpy.ops.object.select_all(action="DESELECT")
+        for piece in pieces:
+            piece.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.join()
 
 
 # ---------------------------------------------------------------------------------------------------------- bake
@@ -120,7 +149,21 @@ def _id_socket(colour):
     return build
 
 
-def _bake(objects, metal_mats, kind, size, radius=0.005):
+def _ao_socket(distance):
+    """Occlusion from the part's own geometry only (only_local), for bakes where parts are split apart."""
+    def build(nodes, links):
+        ao = nodes.new("ShaderNodeAmbientOcclusion")
+        ao.only_local = True
+        ao.samples = 16
+        ao.inputs["Distance"].default_value = distance
+        rgb = nodes.new("ShaderNodeCombineColor")
+        for channel in ("Red", "Green", "Blue"):
+            links.new(ao.outputs["AO"], rgb.inputs[channel])
+        return rgb.outputs["Color"]
+    return build
+
+
+def _bake(objects, metal_mats, kind, size, radius=0.005, local_ao=False, margin=8):
     scene = bpy.context.scene
     image = bpy.data.images.new(f"bake_{kind}", size, size, alpha=False, float_buffer=True)
     image.colorspace_settings.name = "Non-Color"
@@ -133,6 +176,8 @@ def _bake(objects, metal_mats, kind, size, radius=0.005):
                 socket = ids.get(original, _id_socket((0, 0, 0)))
             elif kind == "edge":
                 socket = _edge_socket(radius)
+            elif local_ao:
+                socket = _ao_socket(AO_DISTANCE)
             else:
                 socket = _id_socket((0, 0, 0))
             made[original] = _bake_material(f"bake_{kind}_{original.name}", image, socket)
@@ -149,8 +194,8 @@ def _bake(objects, metal_mats, kind, size, radius=0.005):
         ob.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     scene.render.bake.use_clear = True
-    scene.render.bake.margin = 8
-    bpy.ops.object.bake(type="AO" if kind == "ao" else "EMIT")
+    scene.render.bake.margin = margin
+    bpy.ops.object.bake(type="AO" if kind == "ao" and not local_ao else "EMIT")
 
     for ob, originals in zip(objects, saved):
         for slot, material in zip(ob.material_slots, originals):
@@ -162,6 +207,62 @@ def _bake(objects, metal_mats, kind, size, radius=0.005):
     image.pixels.foreach_get(pixels)
     bpy.data.images.remove(image)
     return pixels.reshape(size, size, 4)[:, :, :3]
+
+
+def _raster_ids(objects, metal_mats, size, supersample=4):
+    """The material map drawn straight from the UVs instead of baked: each texel takes the material that covers most
+    of it, sampled on a finer grid. A bake only fills texels whose centre lies on a face, so a sliver of an island
+    (a thin ring or a small cap projected almost edge-on) gets no texels of its own and the margin fills them from
+    whatever island is nearest, which may be copper. Drawn this way, every texel a face touches is that face's."""
+    fine = size * supersample
+    owner = np.full((fine, fine), -1, dtype=np.int8)
+    for ob in objects:
+        me = ob.data
+        uv = me.uv_layers.active.data
+        slot_to_id = [metal_mats.index(m) if m in metal_mats else -1 for m in me.materials]
+        for poly in me.polygons:
+            mid = slot_to_id[poly.material_index]
+            if mid < 0:
+                continue
+            pts = np.array([uv[i].uv[:] for i in poly.loop_indices], dtype=np.float64) * fine
+            x0, y0 = np.maximum(np.floor(pts.min(axis=0)).astype(int), 0)
+            x1, y1 = np.minimum(np.ceil(pts.max(axis=0)).astype(int), fine)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+            pos = np.ones(gx.shape, dtype=bool)
+            neg = np.ones(gx.shape, dtype=bool)
+            for a, b in zip(pts, np.roll(pts, -1, axis=0)):          # inside a convex face: same side of every edge
+                cross = (b[0] - a[0]) * (gy - a[1]) - (b[1] - a[1]) * (gx - a[0])
+                pos &= cross >= 0
+                neg &= cross <= 0
+            region = owner[y0:y1, x0:x1]
+            region[pos | neg] = mid
+    counts = np.stack([(owner == k).reshape(size, supersample, size, supersample).sum(axis=(1, 3))
+                       for k in range(3)], axis=2)
+    ids = np.zeros((size, size, 3), dtype=np.float32)
+    best = np.argmax(counts, axis=2)
+    touched = counts.sum(axis=2) > 0
+    ids[touched, best[touched]] = 1.0
+    return ids
+
+
+def _dilate(maps, covered, steps):
+    """Grows each map outwards from the covered texels into the empty gutter, `steps` texels, like a bake margin.
+    Used for split-part bakes: Blender's own margin is drawn per object, so each part's would paint over its
+    neighbours' texels."""
+    covered = covered.copy()
+    maps = [m.copy() for m in maps]
+    for _ in range(steps):
+        grown = covered.copy()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            src = np.roll(np.roll(covered, dy, axis=0), dx, axis=1)
+            take = src & ~grown
+            for m in maps:
+                m[take] = np.roll(np.roll(m, dy, axis=0), dx, axis=1)[take]
+            grown |= take
+        covered = grown
+    return maps
 
 
 # --------------------------------------------------------------------------------------------------------- paint
@@ -304,7 +405,9 @@ def _merge_slots(objects, metal_mats, final):
 
 # ----------------------------------------------------------------------------------------------------------- main
 
-def texture_metal(objects, metal_mats, out_dir, name, size=256, seed=7, island_margin=0.012, edge_radius=0.005):
+def texture_metal(objects, metal_mats, out_dir, name, size=256, seed=7, island_margin=0.012, edge_radius=0.005,
+                  separate_parts=False):
+    """separate_parts: bake edge wear and occlusion for each loose part on its own (see _split_parts)."""
     metal_mats = list(metal_mats)
     scene = bpy.context.scene
     engine = scene.render.engine
@@ -320,9 +423,18 @@ def texture_metal(objects, metal_mats, out_dir, name, size=256, seed=7, island_m
         pass
 
     _unwrap(objects, metal_mats, island_margin)
-    ids = _bake(objects, metal_mats, "ids", size)
-    edge = _bake(objects, metal_mats, "edge", size, edge_radius)
-    ao = _bake(objects, metal_mats, "ao", size)
+    groups = _split_parts(objects) if separate_parts else [(ob, [ob]) for ob in objects]
+    pieces = [piece for _, group in groups for piece in group]
+    margin = 0 if separate_parts else 8
+    ids = _bake(pieces, metal_mats, "ids", size, margin=margin)
+    edge = _bake(pieces, metal_mats, "edge", size, edge_radius, margin=margin)
+    ao = _bake(pieces, metal_mats, "ao", size, local_ao=separate_parts, margin=margin)
+    if separate_parts:
+        _join_parts(groups)
+        baked = ids.sum(axis=2) > 0.5
+        edge, ao = _dilate([edge, ao], baked, 8)
+        ids = _raster_ids(objects, metal_mats, size)
+        ids, = _dilate([ids], ids.sum(axis=2) > 0.5, 8)
     albedo, orm = _paint(ids, edge, ao, size, seed)
 
     os.makedirs(out_dir, exist_ok=True)
