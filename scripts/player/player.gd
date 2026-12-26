@@ -920,7 +920,10 @@ func damage(amount, melee := false, source = null):
 	if amount > 0 and offhand_shield != null and offhand_shield.has_method("on_player_hurt"):
 		offhand_shield.on_player_hurt()
 	if shield_blocking:
+		var blocked = amount
 		amount *= BLOCK_MELEE_DAMAGE_MULTIPLIER if melee else BLOCK_DAMAGE_MULTIPLIER
+		if amount > 0 and offhand_shield != null and offhand_shield.has_method("wear"):
+			offhand_shield.wear(float(blocked))   # blocking wears the shield down (and can break it)
 	# The overshield takes the hit first
 	if overshield > 0.0:
 		var absorbed := minf(overshield, float(amount))

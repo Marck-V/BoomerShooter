@@ -13,6 +13,7 @@ extends CanvasLayer
 const HitMarker = preload("res://scripts/ui/hit_marker.gd")
 const DamageIndicator = preload("res://scripts/ui/damage_indicator.gd")
 const DashBar = preload("res://scripts/ui/dash_bar.gd")
+const ShieldBreakBar = preload("res://scripts/ui/shield_break_bar.gd")
 
 var current_weapon: Node3D
 
@@ -26,6 +27,9 @@ func _ready() -> void:
 	var dash_bar := DashBar.new()
 	dash_bar.player = player
 	$InGameHUD.add_child(dash_bar)
+	var shield_bar := ShieldBreakBar.new()
+	shield_bar.player = player
+	$InGameHUD.add_child(shield_bar)
 	player.weapon_changed.connect(_on_weapon_changed)
 	player.health_updated.connect(_on_health_updated)
 	player.key_collected.connect(_on_key_collected)

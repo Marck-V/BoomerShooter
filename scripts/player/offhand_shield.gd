@@ -12,13 +12,25 @@ const PARRY_SOUND: AudioStream = preload("res://assets/audio/sfx/impacts/metal_a
 const BLOCK_SOUND: AudioStream = preload("res://assets/audio/sfx/player/shield_block.mp3")   # an attack hitting the raised shield
 const BLOCK_SOUND_GAP_MSEC := 100   # one attack can report its block twice (a lunge's shove, then its hit)
 const THROW_SOUND := "assets/audio/sfx/player/simple_whoosh.mp3"
+const BREAK_SOUND: AudioStream = preload("res://assets/audio/sfx/impacts/glass_breaking.mp3")
 
 const HoverTarget = preload("res://scripts/player/hover_shield_target.gd")
 
-enum State { READY, PARRY, RECOVER, THROWN, BLOCK }
+enum State { READY, PARRY, RECOVER, THROWN, BLOCK, BROKEN }
 enum Phase { OUT, BOUNCE, RETURN, GRAPPLE, HOVER }
 
 # --- Parry ---
+
+# --- Shield health ---
+# Blocking wears the shield down so it can't be held up forever: every hit it takes while raised (a blow, a blast, an
+# absorbed shot) costs it the full damage the hit would have done (the player still takes their reduced share). A successful parry costs nothing. It mends
+# by itself once it has gone regen_delay seconds without a blocked hit. At zero it breaks and is gone for break_time
+# seconds (the HUD shows a bar filling up), then comes back whole. The rim turns red as it wears down.
+@export var max_shield_health := 100.0
+@export var regen_delay := 1.5
+@export var regen_rate := 20.0          # health per second once it mends
+@export var break_time := 10.0
+const RIM_WORN := Color(3.4, 0.18, 0.08)
 @export var parry_window := 0.3
 @export var parry_cooldown := 0.7          # after a missed parry
 @export var parry_success_cooldown := 0.05 # after a successful parry
@@ -163,6 +175,9 @@ var hand_velocity := Vector3.ZERO
 var parry_pressed_msec := 0   # real time of the last parry press (melee parries must land soon after it)
 var strike_hold := 0.0   # time left in the parry strike pose (keeps it there after an instant parry)
 var gun_tuck := 0.0   # 0 = gun where it belongs, 1 = tucked out of the raised shield's way
+var shield_health := 100.0
+var regen_wait := 0.0                     # seconds until it starts mending
+var broken_left := 0.0                    # seconds until a broken shield is back
 
 # --- Parry impact feel ---
 const FlashShader: Shader = preload("res://shaders/player/damage_flash.gdshader")
@@ -242,6 +257,7 @@ func _ready() -> void:
 		hand = _make_disc(true)
 		hand.position = HELD_POS
 		add_child(hand)
+	shield_health = max_shield_health
 	GlobalVariables.upgrade_purchased.connect(func(_id := ""): _refresh_upgrades())
 	GlobalVariables.upgrades_reset.connect(_refresh_upgrades)
 	_refresh_upgrades()
@@ -261,6 +277,11 @@ func _process(delta: float) -> void:
 		visible = owned
 	if not owned:
 		return
+	if state != State.BROKEN:
+		if regen_wait > 0.0:
+			regen_wait -= delta
+		elif shield_health < max_shield_health:
+			shield_health = minf(shield_health + regen_rate * delta, max_shield_health)
 	# The streak fades if no parry lands for a while (not while the shield is out carrying it)
 	if parry_streak > 0:
 		streak_time_left -= delta
@@ -297,6 +318,10 @@ func _process(delta: float) -> void:
 				_set_state(State.READY)
 		State.THROWN:
 			_update_thrown(delta)
+		State.BROKEN:
+			broken_left -= delta
+			if broken_left <= 0.0:
+				_restore()
 
 	# The hand moves in real time: during a parry's hit-stop the world freezes but the shield still snaps into its strike
 	_animate_hand(delta / maxf(Engine.time_scale, 0.001))
@@ -350,6 +375,12 @@ func _update_glow(delta: float) -> void:
 		var throb := 1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.001 * (6.0 + 10.0 * level))
 		rim = _scaled(rim.lerp(RIM_STREAK, 0.35 + 0.65 * level), throb)
 		gem = _scaled(gem.lerp(GEM_STREAK, 0.35 + 0.65 * level), throb)
+	# Worn down by blocking, the rim turns red, and close to breaking it throbs
+	var worn := 1.0 - clampf(shield_health / maxf(max_shield_health, 0.01), 0.0, 1.0)
+	if worn > 0.0:
+		rim = rim.lerp(RIM_WORN, worn)
+		if worn > 0.7:
+			rim = _scaled(rim, 1.0 + 0.3 * (worn - 0.7) / 0.3 * sin(Time.get_ticks_msec() * 0.018))
 	_apply_glow(hand, rim.lerp(FLASH_COLOR, flash), gem.lerp(FLASH_COLOR, flash), body)
 
 	if is_instance_valid(thrown_spinner):
@@ -387,7 +418,7 @@ func _apply_glow(model: Node, rim: Color, gem: Color, body: float) -> void:
 # Hand animation
 # ---------------------------
 func _animate_hand(delta: float) -> void:
-	hand.visible = state != State.THROWN
+	hand.visible = state != State.THROWN and state != State.BROKEN
 
 	var target_pos := held_pos
 	var target_rot := held_rot
@@ -532,8 +563,11 @@ func _check_parry() -> void:
 var last_block_msec := -BLOCK_SOUND_GAP_MSEC
 
 
-# An attack hit the raised shield: a projectile (absorbed) or a melee blow (taken at reduced damage)
-func on_block_hit(point: Vector3) -> void:
+# An attack hit the raised shield: a projectile (absorbed) or a melee blow (taken at reduced damage). `damage`: what
+# the attack would have done, for the wear (left out when the player's own damage() already counts it)
+func on_block_hit(point: Vector3, damage := 0.0) -> void:
+	if damage > 0.0:
+		wear(damage)
 	var now := Time.get_ticks_msec()
 	if now - last_block_msec < BLOCK_SOUND_GAP_MSEC:
 		return
@@ -564,6 +598,54 @@ func _reflect(projectile: Node3D) -> void:
 		direction = (enemy.global_position + Vector3.UP * 1.2) - projectile.global_position
 	projectile.reflect(enemy, direction)
 	_parry_feedback(projectile.global_position)
+
+
+# A hit of `damage` landed on the raised shield: it wears down, and breaks at zero. Successful parries never get here.
+func wear(damage: float) -> void:
+	if state != State.PARRY and state != State.BLOCK:
+		return
+	shield_health -= damage
+	regen_wait = regen_delay
+	if shield_health <= 0.0:
+		_break()
+
+
+# Worn through: it shatters out of the hand and is gone for break_time seconds
+func _break() -> void:
+	var point := _hand_disc_centre()
+	shield_health = 0.0
+	broken_left = break_time
+	strike_hold = 0.0
+	parry_succeeded = false
+	buffered_parry_until = 0.0
+	_set_state(State.BROKEN)
+	_clang(point, 1.0, BREAK_SOUND)
+	_clang(point, 0.7, BLOCK_SOUND)
+	_pop(point, RIM_WORN, 1.6)
+	_spark_burst(point, _hand_disc_radius(), 48, 1.5, 5.0, 0.014, 0.45)
+	var owner_player = GlobalVariables.player
+	if owner_player and is_instance_valid(owner_player):
+		owner_player.apply_camera_kick(0.06, randf_range(-0.03, 0.03))
+
+
+# Back after a break, whole again, with the same flash as a caught shield
+func _restore() -> void:
+	shield_health = max_shield_health
+	regen_wait = 0.0
+	broken_left = 0.0
+	_set_state(State.READY)
+	hand.position = RECOVER_POS
+	hand_velocity = Vector3.ZERO
+	flash = 1.0
+	_catch_burst()
+	_clang(_hand_disc_centre(), 1.3)
+
+
+# How far a broken shield is through coming back, 0 to 1; -1 while it isn't broken (the HUD's bar)
+func break_progress() -> float:
+	if state != State.BROKEN:
+		return -1.0
+	return 1.0 - clampf(broken_left / maxf(break_time, 0.01), 0.0, 1.0)
 
 
 # A melee attack from `attacker` landed while the shield was held up: the same feedback as a blocked shot, at the
