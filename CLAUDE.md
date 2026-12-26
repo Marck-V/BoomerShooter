@@ -66,6 +66,36 @@ README describes the game. This file is what to know before changing it: workflo
   - Read a node that may be freed only after `is_instance_valid`.
 - To look at the level, add a `Camera3D` through `game_eval` and take a screenshot.
 
+## Generated assets (Blender)
+
+- Weapon and boss models are built in code, one Blender script per asset in `tools/assetgen/` (`assault_rifle.py`,
+  `lightning_gun.py`, `hand_boss.py`). Run headless:
+  `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" --background --factory-startup --python tools/assetgen/<name>.py`.
+  Each writes `models/<name>/<name>.glb` (what Godot uses), plus a `.blend` and preview renders in `art/blender/`
+  (gitignored). Scratch scripts that write renders need absolute output paths.
+- Show the user concept renders before rebuilding a model, and compare a fix against the committed version (`git show
+  HEAD:<file>`) from the views the player actually sees, not only clay renders.
+- Blender's Python has numpy but not PIL (the system Python doesn't have PIL either). `hand_boss.py` has a `montage()` for
+  contact sheets.
+
+### Gunmetal texture (`tools/assetgen/gun_metal.py`)
+
+- `gun_metal.texture_metal(objects, [metal, metal_light, copper], out_dir, name, island_margin=..., separate_parts=...)`
+  unwraps the gun into one atlas, bakes edge wear and occlusion, paints a 256 px albedo and ORM, and swaps in one
+  `GunMetal` material with nearest filtering. The three materials say which faces are dark steel, light steel and copper.
+- **Use `separate_parts=True` for new guns.** Guns are built from overlapping loose parts (a trigger sunk into the body,
+  a ring around the barrel). Baked as one mesh, every place where parts meet reads as a worn edge or a grimy crevice,
+  so it gets a patch of a different colour (this was the "joints don't look uniform" problem on the rifle).
+  `separate_parts` bakes each part on its own, with no bake margin, then dilates the maps and draws the material map
+  from the UVs. The lightning gun still uses the old bake; switching it changes its look, so ask first.
+- Stray colour specks on thin parts (rings, sight posts, trigger tips) mean their UV islands are too thin or too close:
+  raise `island_margin` (the rifle uses 0.024), and round off thin tips with a ball instead of a flat cap.
+- Check in the game, not only in the preview: reimport the `.glb` (`filesystem_manage` `reimport`), equip the weapon in
+  the test room and put a temporary `Camera3D` close to it (near plane 0.003). Joints and thin parts are where problems show.
+- Placing a gun in its weapon scene: the model faces +Y in Blender (z up). Its `Model` node uses the basis
+  `diag(-s, s, -s)`, so a Blender point (x, y, z) lands at (-s·x, s·z, s·y) in the weapon scene. Line the scene's
+  `MuzzleLocation` up with the model's `Muzzle` empty.
+
 ## Code conventions
 
 - GDScript with tabs, typed where it is cheap, and comments that explain why.
