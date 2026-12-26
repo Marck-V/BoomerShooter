@@ -133,6 +133,11 @@ var palm_open := false
 var action_token := 0
 var pending_reaction := ""
 var cooldown_until := {}
+# A new phase shows off its new attacks before the pick goes back to random: the first attack after the phase change
+# is one of them, and the other comes within the next two picks (not straight away, so the player doesn't meet two
+# unfamiliar attacks back to back). Filled by _start_debut().
+var debut: Array[String] = []
+var picks_this_phase := 0
 var awake := false
 var frames_in_level := 0                    # frames (process, not physics) since it last entered the tree
 var home := Vector3.ZERO                    # the arena floor under where it was placed
@@ -799,7 +804,14 @@ func _choose_attack() -> String:
 		options.append(attack)
 	if options.is_empty():
 		return ""
-	var pick: String = options.pick_random()
+	var due := debut.filter(func(a: String): return a in options)
+	var pick: String
+	if not due.is_empty() and picks_this_phase != 1:
+		pick = due[0]   # the phase's first pick, or the last slot the second new attack may wait for
+	else:
+		pick = options.pick_random()
+	debut.erase(pick)
+	picks_this_phase += 1
 	cooldown_until[pick] = now + int(COOLDOWNS[pick] / speed() * randf_range(0.85, 1.15) * 1000.0)
 	return pick
 
@@ -1670,8 +1682,20 @@ func _lose_health(amount: float) -> void:
 		next = 3
 	if next != phase:
 		phase = next
+		_start_debut()
 		pending_reaction = ""
 		interrupt("transition")
+
+
+# The attacks this phase adds, in a random order, to be shown before the random pick takes over
+func _start_debut() -> void:
+	var before: Array = PHASES[phase - 2]["attacks"] if phase >= 2 else []
+	debut.clear()
+	for attack in PHASES[phase - 1]["attacks"]:
+		if not attack in before:
+			debut.append(attack)
+	debut.shuffle()
+	picks_this_phase = 0
 
 
 func flinch(world_point: Vector3, strength := 1.0) -> void:
