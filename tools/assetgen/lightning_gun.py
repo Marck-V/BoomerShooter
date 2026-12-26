@@ -9,7 +9,8 @@ Writes:
     DIR/lightning_gun_*.png                  preview renders (default art/blender/previews)
 
 Designed for the first-person view, where the gun sits low on the right and you see its top and left side:
-it is short (no stock), the orb rides high in the middle of the body with its cage open on the left (close enough
+it is short (no stock), the body is one smooth teardrop shell (fat and round at the back where the coil feeds it,
+drawing out into a slim neck at the claws) instead of boxes, the orb rides high in the middle of the body with its cage open on the left (close enough
 that it sits below the claws on screen instead of hiding them), three glass tubes stick out flat from the left
 flank over a glowing seam, a charge gauge sits on top at the back, and the claws are big and spread so their
 glowing tips frame the crosshair.
@@ -55,10 +56,53 @@ CLAW_LENGTH = 0.36
 CLAW_ANGLES = (35.0, 145.0, 270.0)  # round the barrel, seen from behind: upper right, upper left, bottom
 MUZZLE = Vector((0.0, CLAW_BASE_Y + CLAW_LENGTH + 0.02, AXIS_Z))
 
+# The body shell: a teardrop lofted along the gun from behind the coil pack to the collar. At each y its cross-section
+# is a superellipse (BODY_ROUNDNESS 2 would be an ellipse, bigger is boxier) with the half width and top and bottom
+# heights from body_section().
+BODY_FRONT = 0.27                   # where the neck meets the collar
+BODY_BACK = -0.17                   # last full section before the rounded end that dives into the coil pack
+BODY_ROUNDNESS = 2.4
+
+
+def smoothstep(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def body_section(y):
+    """(half width, top z, bottom z) of the body at `y`: fullest just behind the orb, tapering to the neck, and
+    rounding off at the back into the coil pack."""
+    t = smoothstep(-0.08, 0.26, y)
+    hw = 0.09 + (0.04 - 0.09) * t
+    top = 0.068 + (0.018 - 0.068) * t
+    bot = -0.1 + (-0.058 - -0.1) * t
+    if y < -0.08:
+        s = smoothstep(BODY_BACK, -0.08, y)
+        hw, top, bot = hw * (0.85 + 0.15 * s), top * (0.8 + 0.2 * s), bot * (0.85 + 0.15 * s)
+    return hw, top, bot
+
+
+def body_half_width_at(y, z):
+    """How far the shell reaches sideways at height `z` (0 if `z` is above or below it)."""
+    hw, top, bot = body_section(y)
+    zc = (top + bot) / 2
+    h = (top - zc) if z >= zc else (zc - bot)
+    k = abs(z - zc) / h
+    return 0.0 if k >= 1 else hw * (1 - k ** BODY_ROUNDNESS) ** (1 / BODY_ROUNDNESS)
+
+
+def inside_body(x, y, z):
+    return BODY_BACK - 0.02 <= y <= BODY_FRONT and abs(x) <= body_half_width_at(y, z)
+
+
 # The glass tubes on the left flank: three in a row along the gun, each lying flat and sticking straight out
-# sideways from a socket in the body. (start, end): start at the body, end at the tube's outer tip.
+# sideways from a socket on the body's surface. (start, end): start at the body, end at the tube's outer tip.
 TUBE_RADIUS = 0.021
-TUBES = [(Vector((-0.075, y, -0.02)), Vector((-0.19, y, -0.02))) for y in (-0.07, 0.0, 0.07)]   # centred on the flank
+TUBE_LENGTH = 0.115
+TUBES = []
+for _y in (-0.07, 0.0, 0.07):        # centred on the flank
+    _x = -body_half_width_at(_y, -0.02) + 0.002
+    TUBES.append((Vector((_x, _y, -0.02)), Vector((_x - TUBE_LENGTH, _y, -0.02))))
 
 
 def v(*a):
@@ -183,6 +227,29 @@ def torus(bm, centre, axis, major, minor, segments=16, sides=6, arc=1.0, start=0
         bm.faces.new(rings[-1])
 
 
+def se(c, n):
+    """Superellipse coordinate: cos or sin raised so n=2 traces an ellipse and bigger n a rounded box."""
+    return math.copysign(abs(c) ** (2.0 / n), c)
+
+
+def loft(bm, sections, segs=28):
+    """A smooth closed shell through superellipse rings, capped at both ends.
+    sections: (centre, x_axis, z_axis, half_width, half_height_up, half_height_down, n)."""
+    rings = []
+    for centre, xa, za, hw, up, down, n in sections:
+        ring = []
+        for i in range(segs):
+            a = math.tau * i / segs
+            c, s = math.cos(a), math.sin(a)
+            ring.append(bm.verts.new(centre + xa * (hw * se(c, n)) + za * ((up if s >= 0 else down) * se(s, n))))
+        rings.append(ring)
+    faces = [bm.faces.new([r0[i], r0[(i + 1) % segs], r1[(i + 1) % segs], r1[i]])
+             for r0, r1 in zip(rings, rings[1:]) for i in range(segs)]
+    faces += [bm.faces.new(rings[0][::-1]), bm.faces.new(rings[-1])]
+    for f in faces:
+        f.smooth = True
+
+
 def ball(bm, centre, radius, segs=8):
     ret = bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(4, segs // 2), radius=radius)
     bmesh.ops.translate(bm, verts=ret["verts"], vec=v(*centre))
@@ -223,29 +290,57 @@ def claw_profile():
 
 def rib_drop(r, y):
     """How far (radians) below the dome's equator a rib's hoop of radius `r`, at height `y` along the barrel, runs
-    before it meets the body box or the top deck, plus a little so its ends sink in instead of just touching."""
+    before it meets the body shell, plus a little so its ends sink in instead of just touching."""
     for deg in range(0, 80):
         a = math.radians(deg)
-        x, z = r * math.cos(a), ORB_CENTRE.z - r * math.sin(a)
-        in_body = abs(x) <= 0.075 and abs(y) <= 0.17 and -0.085 <= z <= 0.045    # the main body box in build_body
-        in_deck = abs(x) <= 0.06 and abs(y) <= 0.15 and 0.04 <= z <= 0.06        # the top deck
-        if in_body or in_deck:
+        if inside_body(r * math.cos(a), y, ORB_CENTRE.z - r * math.sin(a)):
             return a + math.radians(4)
     return math.radians(40)
+
+
+def body_stations():
+    """(y, half width, top, bottom) rings for the shell, plus a few shrinking ones behind the last so the back domes
+    over into the coil pack instead of ending flat."""
+    ys = [BODY_BACK, -0.14, -0.1, -0.06, -0.02, 0.02, 0.06, 0.1, 0.14, 0.18, 0.22, 0.25, BODY_FRONT]
+    stations = [(y, *body_section(y)) for y in ys]
+    y0, hw0, top0, bot0 = stations[0]
+    zc = (top0 + bot0) / 2
+    for k in range(1, 5):
+        a = math.pi / 2 * k / 4.6
+        sc = math.cos(a)
+        stations.insert(0, (y0 - 0.02 * math.sin(a), hw0 * sc, zc + (top0 - zc) * sc, zc + (bot0 - zc) * sc))
+    return stations
+
+
+def grip_loft(bm, top_centre, length, rake_deg, width, depth):
+    """A rounded grip hanging from top_centre, raked back, a little fuller in the middle and narrowing at the butt."""
+    rake = Matrix.Rotation(math.radians(-rake_deg), 3, "X")
+    down, fwd = rake @ v(0, 0, -1), rake @ v(0, 1, 0)
+    sections = []
+    for k in range(7):
+        t = k / 6
+        scale = (1.0 + 0.12 * math.sin(math.pi * t)) * (1.0 if t < 0.85 else 1.0 - (t - 0.85) / 0.15 * 0.35)
+        sections.append((top_centre + down * length * t, v(1, 0, 0), fwd, width / 2 * scale, depth / 2 * scale,
+                         depth / 2 * scale, 2.6))
+    loft(bm, sections, 16)
 
 
 def build_body(coll):
     m = Mesh()
     metal, light, copper, glowing = m.bm("metal"), m.bm("metal_light"), m.bm("copper"), m.bm("glow")
 
-    # compact body: no stock, a short coil pack at the back
-    box(metal, (0, 0.0, -0.02), (0.15, 0.34, 0.13))
-    box(light, (0, 0.0, 0.05), (0.12, 0.3, 0.02))                          # top deck
-    box(metal, (0, -0.04, -0.13), (0.045, 0.065, 0.14), Matrix.Rotation(math.radians(-18), 3, "X"))  # grip
-    box(metal, (0, 0.02, -0.095), (0.012, 0.08, 0.01))                     # trigger guard
-    box(light, (0, 0.012, -0.08), (0.008, 0.012, 0.03))                    # trigger
-    tube(copper, (0, -0.21, AXIS_Z), (0, -0.16, AXIS_Z), 0.058, 0.058, 14)   # coil pack
-    tube(copper, (0, -0.225, AXIS_Z), (0, -0.208, AXIS_Z), 0.062, 0.062, 14)   # the butt is all copper
+    # one smooth shell from the coil pack to the collar
+    loft(metal, [(v(0, y, (top + bot) / 2), v(1, 0, 0), v(0, 0, 1), hw, (top - bot) / 2, (top - bot) / 2,
+                  BODY_ROUNDNESS) for y, hw, top, bot in body_stations()], 32)
+    grip_loft(metal, v(0, -0.035, -0.06), 0.15, 18, 0.042, 0.062)
+    torus(metal, v(0, 0.025, -0.075), (1, 0, 0), 0.035, 0.0055, 16, 6, 0.5, math.pi)     # trigger guard loop
+    tube(light, (0, 0.012, -0.07), (0, 0.006, -0.1), 0.005, 0.004, 8)                     # trigger
+
+    # short coil pack at the back, no stock
+    tube(copper, (0, -0.205, AXIS_Z), (0, -0.155, AXIS_Z), 0.056, 0.056, 20)
+    for k in range(3):
+        torus(copper, v(0, -0.198 + k * 0.017, AXIS_Z), (0, 1, 0), 0.057, 0.0045, 20, 5)  # windings
+    tube(copper, (0, -0.222, AXIS_Z), (0, -0.203, AXIS_Z), 0.05, 0.06, 20)                 # the butt is all copper
 
     # the orb sits high: a ring mount under it and three ribs over its right side, open on the left
     torus(light, ORB_CENTRE - v(0, 0, ORB_RADIUS * 0.55), (0, 0, 1), ORB_RADIUS * 0.85, 0.012, 18, 6)
@@ -263,25 +358,36 @@ def build_body(coll):
                 vert.co.x = -vert.co.x
             bmesh.ops.reverse_faces(copper, faces=list({f for vert in rib for f in vert.link_faces}))
 
-    # front collar the claws grow from, round the barrel axis
-    box(light, (0, CLAW_BASE_Y - 0.02, AXIS_Z), (0.13, 0.05, 0.13))
-    tube(metal, (0, CLAW_BASE_Y, AXIS_Z), (0, CLAW_BASE_Y + 0.05, AXIS_Z), 0.03, 0.022, 10)   # emitter nose
-    box(metal, (0, 0.215, AXIS_Z), (0.1, 0.11, 0.09))                      # neck: from just inside the body's front face to the collar
+    # round collar the claws grow from, with a lip at each end, round the barrel axis
+    tube(light, (0, CLAW_BASE_Y - 0.045, AXIS_Z), (0, CLAW_BASE_Y + 0.005, AXIS_Z), 0.064, 0.064, 24)
+    for y in (CLAW_BASE_Y - 0.045, CLAW_BASE_Y + 0.005):
+        torus(light, v(0, y, AXIS_Z), (0, 1, 0), 0.06, 0.008, 24, 6)
+    tube(metal, (0, CLAW_BASE_Y, AXIS_Z), (0, CLAW_BASE_Y + 0.05, AXIS_Z), 0.03, 0.022, 16)   # emitter nose
 
     # left flank, the side that faces the middle of the screen: glass tubes sticking out sideways (the game fills
-    # them with rattling arcs), a glowing seam under them, a cable
+    # them with rattling arcs) and a glowing seam under them that follows the shell
     for start, end in TUBES:
         out = (end - start).normalized()
-        tube(light, start - out * 0.004, start + out * 0.014, TUBE_RADIUS + 0.007, TUBE_RADIUS + 0.005, 12)  # socket
+        tube(light, start - out * 0.006, start + out * 0.014, TUBE_RADIUS + 0.007, TUBE_RADIUS + 0.005, 12)  # socket
         tube(m.bm("glass"), start + out * 0.01, end, TUBE_RADIUS, TUBE_RADIUS, 12)
         tube(copper, end - out * 0.01, end + out * 0.01, TUBE_RADIUS + 0.004, TUBE_RADIUS + 0.004, 12)  # end cap
         ball(copper, end + out * 0.012, 0.007, 6)                         # terminal nub
-    box(glowing, (-0.0765, 0.0, -0.072), (0.004, 0.3, 0.008))              # seam
+    seam = []
+    for k in range(11):
+        y = -0.15 + 0.3 * k / 10
+        hw, top, bot = body_section(y)
+        z = bot + (top - bot) * 0.2
+        seam.append(v(-body_half_width_at(y, z) - 0.001, y, z))
+    for a, b in zip(seam, seam[1:]):
+        tube(glowing, a, b, 0.004, 0.004, 6)
+        ball(glowing, b, 0.004, 6)
 
-    # charge gauge on top at the back, right under your eye
-    box(metal, (0, -0.125, 0.064), (0.06, 0.07, 0.01))
+    # charge gauge on top at the back, right under your eye: a low pod set into the curve of the shell
+    gz = body_section(-0.125)[1]
+    loft(metal, [(v(0, y, gz + 0.002), v(1, 0, 0), v(0, 0, 1), 0.032, 0.008, 0.01, 3.0)
+                 for y in (-0.165, -0.16, -0.09, -0.085)], 16)
     for k in range(4):
-        box(glowing, (0, -0.15 + k * 0.017, 0.07), (0.04, 0.01, 0.004))
+        box(glowing, (0, -0.15 + k * 0.017, gz + 0.0105), (0.04, 0.01, 0.003))
 
     return m.make("Body", MATS, coll)
 
