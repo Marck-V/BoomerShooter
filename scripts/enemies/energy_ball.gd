@@ -342,7 +342,11 @@ func _on_body_entered(body):
 		return
 
 	if body.is_in_group("Player") and body.get("shield_blocking") == true and _is_in_front_of(body):
+		# Blocked: the shield sounds off, and the hit goes through the player's damage() like every other blocked hit,
+		# which takes the block's reduction, wears the shield down and plays the damage flash
 		body.offhand_shield.on_block_hit(global_position)
+		if body.has_method("damage"):
+			body.damage(damage, false, shooter if is_instance_valid(shooter) else global_position - velocity.normalized() * 10.0)
 		queue_free()
 		return
 
