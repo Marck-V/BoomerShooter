@@ -152,6 +152,11 @@ var portal_disc: ShaderMaterial
 var portal_follows := false                 # false: it stays where it is; true: it rides on the end of the forearm
 var portal_size := 0.0
 var portal_tween: Tween
+# A second tear, opened ahead of time where the hand is about to come out (the mortar barrage); swapped with the
+# first once the hand has gone through (see _swap_portals)
+var portal_spare: Node3D
+var portal_spare_disc: ShaderMaterial
+var portal_spare_tween: Tween
 
 
 func _find_model_root() -> Node3D:
@@ -407,29 +412,37 @@ func _set_layers_enabled(enabled: bool) -> void:
 # across the forearm, with dark smoke curling out of its edge and only a dim violet light. Its local +Y points
 # into the dark side.
 func _build_portal() -> void:
-	portal = Node3D.new()
-	portal.name = "Portal"
-	portal.top_level = true
-	add_child(portal)
 	portal_size = 0.62 * hand_scale * 3.6   # radius of the opening: about twice the forearm's
 	portal_disc = ShaderMaterial.new()
-	portal_disc.shader = PORTAL_SHADER
-	portal_disc.set_shader_parameter("open_amount", 0.0)
-	portal_disc.render_priority = 20   # after the synthwave sky, which is see-through geometry and would cover it
+	portal = _make_portal("Portal", portal_disc)
+	portal_spare_disc = ShaderMaterial.new()
+	portal_spare = _make_portal("PortalSpare", portal_spare_disc)
+	portal_spare.visible = false
+
+
+func _make_portal(node_name: String, disc_material: ShaderMaterial) -> Node3D:
+	var node := Node3D.new()
+	node.name = node_name
+	node.top_level = true
+	add_child(node)
+	disc_material.shader = PORTAL_SHADER
+	disc_material.set_shader_parameter("open_amount", 0.0)
+	disc_material.render_priority = 20   # after the synthwave sky, which is see-through geometry and would cover it
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * portal_size * 2.0 / 0.8   # the shader's edge sits at 0.8 of the plane's half-size
 	var disc := MeshInstance3D.new()
 	disc.mesh = plane
-	disc.material_override = portal_disc
+	disc.material_override = disc_material
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	portal.add_child(disc)
-	portal.add_child(_portal_smoke())
+	node.add_child(disc)
+	node.add_child(_portal_smoke())
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.55, 0.15, 1.0)
 	light.omni_range = portal_size * 3.0
 	light.light_energy = 0.8
 	light.position = Vector3.DOWN * 1.5
-	portal.add_child(light)
+	node.add_child(light)
+	return node
 
 
 # Dark wisps leaking out of the tear's edge and drifting away on this side
@@ -485,12 +498,36 @@ func _portal_smoke() -> GPUParticles3D:
 func set_portal_open(amount: float, seconds: float) -> Tween:
 	if portal_tween != null and portal_tween.is_valid():
 		portal_tween.kill()
+	portal_tween = _tween_portal(portal_disc, amount, seconds)
+	return portal_tween
+
+
+func set_spare_portal_open(amount: float, seconds: float) -> Tween:
+	if portal_spare_tween != null and portal_spare_tween.is_valid():
+		portal_spare_tween.kill()
+	portal_spare_tween = _tween_portal(portal_spare_disc, amount, seconds)
+	return portal_spare_tween
+
+
+func _tween_portal(disc_material: ShaderMaterial, amount: float, seconds: float) -> Tween:
 	var tween := create_tween()
-	portal_tween = tween
-	tween.tween_method(func(v: float): portal_disc.set_shader_parameter("open_amount", v),
-			float(portal_disc.get_shader_parameter("open_amount")), amount, seconds) \
+	tween.tween_method(func(v: float): disc_material.set_shader_parameter("open_amount", v),
+			float(disc_material.get_shader_parameter("open_amount")), amount, seconds) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if amount > 0.5 else Tween.EASE_IN)
 	return tween
+
+
+# The spare portal becomes the one the hand is attached to (the skin is cut off at it), and the old one the spare
+func _swap_portals() -> void:
+	var node := portal
+	var disc := portal_disc
+	var tween := portal_tween
+	portal = portal_spare
+	portal_disc = portal_spare_disc
+	portal_tween = portal_spare_tween
+	portal_spare = node
+	portal_spare_disc = disc
+	portal_spare_tween = tween
 
 
 # The portal lies across the forearm just short of its cut-off end, and everything past it is not drawn
@@ -498,19 +535,33 @@ func _update_portal() -> void:
 	if portal == null or skeleton == null:
 		return
 	if portal_follows:
-		var elbow := bone_head("forearm")
-		var wrist := bone_head("hand")
-		var out := (elbow - wrist).normalized()
-		var portal_basis := _basis_with_up(out)
-		var portal_origin := elbow - out * 0.35 * hand_scale
-		# The arm comes up from below the water (the hand held up for the mortars): the portal would be under the
-		# floor, so lay it flat on the water where the forearm goes through it; the water cuts off the rest
-		if portal_origin.y < floor_y + 0.05 and out.y < -0.1:
-			portal_origin = elbow + out * ((floor_y + 0.05 - elbow.y) / out.y)
-			portal_basis = _basis_with_up(Vector3.DOWN)
-		portal.global_transform = Transform3D(portal_basis, portal_origin)
+		portal.global_transform = _arm_portal_transform()
 	var normal := portal.global_basis.y.normalized()
 	skin.set_shader_parameter("clip_plane", Vector4(normal.x, normal.y, normal.z, normal.dot(portal.global_position)))
+
+
+# Where the portal sits on the forearm as the hand is now
+func _arm_portal_transform() -> Transform3D:
+	var elbow := bone_head("forearm")
+	var wrist := bone_head("hand")
+	var out := (elbow - wrist).normalized()
+	var portal_basis := _basis_with_up(out)
+	var portal_origin := elbow - out * 0.35 * hand_scale
+	# The arm comes up from below the water (the hand held up for the mortars): the portal would be under the
+	# floor, so lay it flat on the water where the forearm goes through it; the water cuts off the rest
+	if portal_origin.y < floor_y + 0.05 and out.y < -0.1:
+		portal_origin = elbow + out * ((floor_y + 0.05 - elbow.y) / out.y)
+		portal_basis = _basis_with_up(Vector3.DOWN)
+	return Transform3D(portal_basis, portal_origin)
+
+
+# Where the portal would sit on the forearm with the wrist at `hand`
+func _arm_portal_transform_for(hand: Transform3D) -> Transform3D:
+	var now := global_transform
+	global_transform = hand
+	var result := _arm_portal_transform()
+	global_transform = now
+	return result
 
 
 static func _basis_with_up(up: Vector3) -> Basis:
@@ -700,6 +751,10 @@ func _go_dormant(placed: Transform3D) -> void:
 	if portal_tween != null and portal_tween.is_valid():
 		portal_tween.kill()
 	portal_disc.set_shader_parameter("open_amount", 0.0)
+	if portal_spare_tween != null and portal_spare_tween.is_valid():
+		portal_spare_tween.kill()
+	portal_spare_disc.set_shader_parameter("open_amount", 0.0)
+	portal_spare.visible = false
 	transform = placed   # local: the global transform can't be set out of the tree
 	model_root.visible = false
 	portal.visible = false
@@ -1141,12 +1196,13 @@ func _attack_sweep() -> void:
 # straight up out of sight and comes down a moment later on a spot marked on the floor, splashing everyone in the red
 # circle. The first shell of a wave lands on the player; the rest land scattered round them. They can't be parried.
 func _attack_mortar() -> void:
-	pose("Spread", 0.3)
+	# Gets there through the portals instead of turning over in the air: a tear opens on the water in the middle, the
+	# hand whips back up into the portal it hangs from, and shoots up out of the new one, fingers first
+	if not await _portal_hop(_mortar_transform(), "Spread"):
+		return
 	set_glow(DANGER_GLOW, 0.6, 0.8)
 	set_weak_points(false, true)
-	var ok := await track(0.9 / speed(), func(_t: float, dt: float): steer(_mortar_transform(), dt, 3.0))
-	if not ok:
-		return
+	var ok := true
 	var waves := mortar_waves + (1 if phase >= 3 else 0)
 	for wave in waves:
 		pose("VolleyRecoil", 0.05)
@@ -1173,7 +1229,8 @@ func _attack_mortar() -> void:
 		return
 	set_weak_points(false, false)
 	glow_off()
-	await glide(hover_transform(), 0.8)
+	# Back the same way: down into the water and out of a fresh tear in the sky
+	await _portal_hop(hover_transform(), "Hover")
 
 
 # A shell landed: hurts the player if they are inside its circle, harder nearer the middle
@@ -1189,14 +1246,81 @@ func splash(center: Vector3, radius: float) -> void:
 	hurt_player(mortar_damage * Blast.falloff(distance, radius), push)
 
 
+# Held up palm-first in the middle of the arena, out of the portal there, turning to face the player
 func _mortar_transform() -> Transform3D:
-	var player := target_floor()
-	var from_player := flat(global_position - player)
-	from_player = from_player.normalized() if from_player.length() > 0.5 else Vector3.FORWARD
-	var spot := in_arena(player + from_player * 18.0, 4.0)
-	spot.y = floor_y + 3.0
-	var to_player := flat(player - spot).normalized()
-	return Transform3D(hand_basis(Vector3.UP, to_player), spot)
+	var spot := home + Vector3.UP * 3.0
+	var to_player := flat(target_floor() - spot)
+	if to_player.length() < 0.5:
+		to_player = flat(global_position - spot) if flat(global_position - spot).length() > 0.5 else Vector3.FORWARD
+	return Transform3D(hand_basis(Vector3.UP, to_player.normalized()), spot)
+
+
+# ------------------------------------------------------------------------------------------------- portal hops
+
+const HOP_OPEN := 0.35                      # the new tear opens this long before the hand leaves
+const HOP_RETREAT := 0.3                    # the hand whipping back through the portal it hangs from
+const HOP_EMERGE := 0.45                    # and shooting out of the new one
+
+
+# Moves the hand to `to` by way of the portals: a second tear opens where the arm will come out of it, the hand is
+# pulled back through the portal it hangs from (which closes behind it), and comes out of the new one in `clip`.
+# It can't be hurt while it is between them. Returns false if interrupted.
+func _portal_hop(to: Transform3D, clip: String) -> bool:
+	invulnerable = true
+	portal_spare.global_transform = _arm_portal_transform_for(to)
+	portal_spare.visible = true
+	set_spare_portal_open(1.0, HOP_OPEN)
+	play_sfx(SFX_ROAR)
+	if not await wait(HOP_OPEN * 0.6):
+		return _hop_failed()
+	# Back up the arm, through the portal it hangs from
+	portal_follows = false
+	var out := portal.global_basis.y.normalized()
+	var pull := (portal.global_position - global_position).dot(out) + hand_length * 1.15 + 1.0
+	var from := global_transform
+	if not await glide(Transform3D(from.basis, from.origin + out * pull), HOP_RETREAT / speed(), Ease.IN):
+		return _hop_failed()
+	model_root.visible = false
+	_set_layers_enabled(false)
+	_water_splash(portal.global_position)
+	set_portal_open(0.0, 0.25)
+	# Out of the new one, fingers first, in the new pose
+	_swap_portals()
+	pose(clip, 0.0)
+	var into := portal.global_basis.y.normalized()
+	var depth := (portal.global_position - to.origin).dot(into) + hand_length * 1.15 + 1.0
+	global_transform = Transform3D(to.basis, to.origin + into * depth)
+	model_root.visible = true
+	_water_splash(portal.global_position)
+	if not await glide(to, HOP_EMERGE / speed(), Ease.OUT):
+		return _hop_failed()
+	portal_follows = true
+	portal_spare.visible = false
+	_set_layers_enabled(true)
+	invulnerable = false
+	return true
+
+
+# Cut short half-way (the boss left the level): put the hand back on show at once, so it isn't left inside a portal
+func _hop_failed() -> bool:
+	if destroyed or not is_inside_tree():
+		return false
+	model_root.visible = true
+	portal_follows = true
+	portal.visible = true
+	set_portal_open(1.0, 0.1)
+	set_spare_portal_open(0.0, 0.2)
+	_set_layers_enabled(true)
+	invulnerable = false
+	return false
+
+
+# Where the arm goes through a portal lying on the water: rings and spray
+func _water_splash(point: Vector3) -> void:
+	if absf(point.y - floor_y) > 1.0:
+		return
+	WaterRipple.spawn(get_tree(), Vector3(point.x, floor_y, point.z), 1.0, 6.0)
+	ImpactParticles.spawn(get_tree(), Vector3(point.x, floor_y + 0.3, point.z), Vector3.UP, 2.0)
 
 
 # The hand hangs over the middle of the arena. Each set of spokes is: the hand clenches into a fist and gathers a ball
