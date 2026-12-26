@@ -63,7 +63,10 @@ THUMB_RADII = (0.07, 0.057, 0.049, 0.038)
 THENAR_DEPTH = 0.03  # how far the swell reaches past the palm surface
 THENAR_PADS = ((0.15, 0.07, 0.09), (0.55, 0.06, 0.08))  # (along the metacarpal, half-width, half-length)
 THUMB_META_LIFT = 0.034  # the metacarpal's flesh sits this far towards the back of the hand (the bone doesn't move)
-DORSAL_RADIUS = 0.05  # the bulge on the back of the hand between thumb and index (first dorsal interosseous)
+DORSAL_RADIUS = 0.04  # the bulge on the back of the hand between thumb and index (first dorsal interosseous)
+WEB_UP_THUMB = 0.02  # how far up the thumb's first phalanx the web reaches
+WEB_SAG = 0.07  # how deep the web's U curves in towards the wrist
+WEB_HALF_THICKNESS = 0.006  # the web is a thin skin at its edge
 THUMB_UP = v(-0.6, 0.0, 0.8)  # the way the thumbnail faces
 FINGER_UP = v(0, 0, 1)
 FLATTEN = 0.85  # fingers are a bit wider than they are tall
@@ -349,9 +352,25 @@ def build_mesh(rng):
                 pad.append(ring - v(0, 0, 0.045 if shrink < 1 else 0.025))
     hulls.append(pad)
     index_knuckle = FINGERS[0][1]
-    hulls.append(blob(thumb[1] + v(0.02, 0.0, -0.005), 0.034, side, fwd, u, 0.6)  # the web to the index finger
-                 + blob(index_knuckle + v(-0.01, -0.05, -0.01), 0.04, side, fwd, u, 0.6))
-    hulls.append(blob(lerp(thumb[1], index_knuckle, 0.45) + v(0.01, -0.06, 0.03), DORSAL_RADIUS, side, fwd, u, 0.7))
+    hulls.append(blob(index_knuckle + v(-0.01, -0.05, -0.01), 0.04, side, fwd, u, 0.6))
+    # The web between the thumb and the index: a thin skin whose edge is a U curve sagging towards the wrist, from the
+    # base of the thumb's first phalanx to the side of the index metacarpal, built as a fan of thin wedges. Nothing
+    # sits on the thumb's knuckle itself (a blob there stuck out of the crotch as a knob).
+    tdir = (thumb[2] - thumb[1]).normalized()
+    inward = v(-tdir.y, tdir.x, 0).normalized()  # across the thumb, towards the index
+    if inward.x < 0:
+        inward = -inward
+    start = thumb[1] + tdir * WEB_UP_THUMB + inward * 0.04 + v(0, 0, 0.015)
+    end = index_knuckle + v(-0.045, -0.1, -0.01)
+    control = (start + end) * 0.5 + v(WEB_SAG * 0.7, -WEB_SAG, 0)
+    anchor = v(-0.12, 0.22, 0.0)
+    curve = [start * (1 - t) ** 2 + control * 2 * t * (1 - t) + end * t * t for t in (i / 8 for i in range(9))]
+    for p, q in zip(curve, curve[1:]):
+        hulls.append([anchor + v(0, 0, 0.03), anchor - v(0, 0, 0.03)]
+                     + [w + v(0, 0, WEB_HALF_THICKNESS) for w in (p, q)] + [w - v(0, 0, WEB_HALF_THICKNESS) for w in (p, q)])
+    # The muscle on the back of the hand between the thumb and the index, kept towards the back so it doesn't bulge out
+    # of the web's edge
+    hulls.append(blob(lerp(thumb[1], index_knuckle, 0.4) + v(0.045, -0.06, 0.05), DORSAL_RADIUS, side, fwd, u, 0.7))
     obj = build_shell("palm", hulls, 0.04, 0.006, rng)
     # The hand bone runs down every metacarpal, so the skin between the thumb and the index stays with the hand when
     # the thumb folds across the palm instead of being dragged along by thumb_0 (that stretched it into spikes).
