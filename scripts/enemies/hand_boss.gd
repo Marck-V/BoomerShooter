@@ -948,7 +948,7 @@ func _attack_slam() -> void:
 	if not await glide(Transform3D(basis, drop_to), 0.2 / speed(), Ease.IN):
 		return
 	var impact: Vector3 = aim[0]
-	BossShockwave.spawn(get_tree(), impact, 0.95 * hand_length, 1.6 * hand_length, slam_damage)
+	var wave := BossShockwave.spawn(get_tree(), impact, 0.95 * hand_length, 1.6 * hand_length, slam_damage)
 	WaterRipple.spawn(get_tree(), impact, 1.6, 8.0)    # the fist hits the water: rings run out across the arena
 	BossDust.spawn(get_tree(), impact, 1.2)
 	ImpactParticles.spawn(get_tree(), impact + Vector3.UP * 0.3, Vector3.UP, 3.0)
@@ -957,6 +957,7 @@ func _attack_slam() -> void:
 	shake_player_camera(0.12, 0.04)
 	if is_instance_valid(target) and flat_distance(target.global_position, impact) <= radius * 0.6 and player_height() < 2.0:
 		hurt_player(slam_damage, flat(target.global_position - impact).normalized() * 22.0)
+		wave.struck[target] = true   # crushed by the fist: its wave starts right there and mustn't hit them a second time
 	warning.finish(0.1)
 	# Planted: the knuckles are the weak point
 	set_weak_points(true, false)
