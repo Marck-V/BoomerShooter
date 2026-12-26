@@ -7,6 +7,7 @@ class_name BossShockwave
 #   BossShockwave.spawn(tree, center, max_radius, speed, damage)               the slam: hurts
 #   BossShockwave.spawn(tree, center, max_radius, speed, 0.0, true)             a push only: a phase change
 #   BossShockwave.spawn(tree, center, max_radius, speed, 0.0, true, false)      just the look: the player's own ground slam
+#   BossShockwave.spawn(tree, center, max_radius, speed, damage, false, true, Color.RED)   a hurting wave in its own colour
 
 const RING_SHADER: Shader = preload("res://shaders/boss/boss_shockwave.gdshader")
 const ImpactParticles = preload("res://scripts/weapons/impact_particles.gd")
@@ -31,10 +32,12 @@ var wall: MeshInstance3D
 var wall_material: StandardMaterial3D
 var light: OmniLight3D
 var finishing := false
+var tint := Color(0, 0, 0, 0)        # alpha 0: the default colour for its kind
 
 
-static func spawn(tree: SceneTree, center: Vector3, max_radius: float, speed: float, damage: float, push_only := false, hits_players := true) -> BossShockwave:
+static func spawn(tree: SceneTree, center: Vector3, max_radius: float, speed: float, damage: float, push_only := false, hits_players := true, color := Color(0, 0, 0, 0)) -> BossShockwave:
 	var wave := BossShockwave.new()
+	wave.tint = color
 	wave.max_radius = max_radius
 	wave.speed = speed
 	wave.damage = damage
@@ -50,6 +53,8 @@ func _ready() -> void:
 	var color := Color(0.55, 0.75, 1.0) if push_only else Color(1.0, 0.4, 0.1)
 	if not hits_players:
 		color = Color(0.3, 0.95, 1.0)   # the player's slam: the shield and dash cyan, not a boss attack
+	if tint.a > 0.0:
+		color = Color(tint.r, tint.g, tint.b)
 
 	# The ring on the floor
 	ring_material = ShaderMaterial.new()

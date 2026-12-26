@@ -72,6 +72,7 @@ enum Ease { SMOOTH, IN, OUT, LINEAR }
 @export_category("Fist Slam")
 @export var slam_track_time := 1.3
 @export var slam_damage := 45.0
+@export var transition_damage := 25.0       # the red wave the hand bursts out between phases (jumping clears it)
 @export var slam_hold := 1.2                # planted, knuckles exposed
 
 @export_category("Poke")
@@ -1627,7 +1628,8 @@ func _transition() -> void:
 	if not await wait(1.25):
 		invulnerable = false
 		return
-	BossShockwave.spawn(get_tree(), home, arena_radius * 0.85, 18.0, 0.0, true)
+	# Red and hurting, so it reads as the attack it looks like rather than a harmless shove
+	BossShockwave.spawn(get_tree(), home, arena_radius * 0.85, 18.0, transition_damage, false, true, Color(1.0, 0.08, 0.06))
 	shake_player_camera(0.12, 0.04)
 	rattle_player_camera(0.8)
 	play_sfx(SFX_ROAR)
