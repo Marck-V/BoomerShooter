@@ -138,6 +138,7 @@ var cooldown_until := {}
 # unfamiliar attacks back to back). Filled by _start_debut().
 var debut: Array[String] = []
 var picks_this_phase := 0
+var last_attack := ""   # never picked twice in a row (the mortar's and spokes' cooldowns can run out before they finish)
 var awake := false
 var frames_in_level := 0                    # frames (process, not physics) since it last entered the tree
 var home := Vector3.ZERO                    # the arena floor under where it was placed
@@ -802,6 +803,8 @@ func _choose_attack() -> String:
 		if now < int(cooldown_until.get(attack, 0)):
 			continue
 		options.append(attack)
+	if options.size() > 1:
+		options.erase(last_attack)
 	if options.is_empty():
 		return ""
 	var due := debut.filter(func(a: String): return a in options)
@@ -812,6 +815,7 @@ func _choose_attack() -> String:
 		pick = options.pick_random()
 	debut.erase(pick)
 	picks_this_phase += 1
+	last_attack = pick
 	cooldown_until[pick] = now + int(COOLDOWNS[pick] / speed() * randf_range(0.85, 1.15) * 1000.0)
 	return pick
 
