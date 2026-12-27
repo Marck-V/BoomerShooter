@@ -14,7 +14,10 @@ class_name EnemySniper
 #
 # It looks unlike the other enemies: smoky dark glass and one red eye, which the laser and the beam come from. The eye
 # smoulders while it waits and blazes up over the charge, so a sniper taking aim can be picked out of a crowd. After
-# each shot it moves to another spot it can see the player from, so it has to be hunted down rather than waited out.
+# each shot it dashes a few metres aside (the dodgers' smear) to another spot it can see the player from.
+#
+# The laser and the beam have a parry-yellow core in a red glow, like every other attack that can be parried; at the
+# lock the core and the eye turn fully yellow and flash: parry now.
 
 const ENEMY_STATES = preload("res://scripts/enemies/enemy_states.gd")
 const OffhandShield = preload("res://scripts/player/offhand_shield.gd")
@@ -23,7 +26,7 @@ const ImpactParticles = preload("res://scripts/weapons/impact_particles.gd")
 
 @export var shoot_range := 35.0
 @export var beam_damage := 80.0
-@export var firing_rate := 4.0          # seconds from a shot to the next charge
+@export var firing_rate := 3.0          # seconds from a shot to the next charge
 @export var charge_time := 2.0          # the whole aim, the lock included
 @export var lock_time := 0.35           # the last part of the charge, when the laser stops following
 @export var aim_follow := 5.0           # how quickly the laser catches up with a moving player (higher: tighter)
@@ -31,13 +34,16 @@ const ImpactParticles = preload("res://scripts/weapons/impact_particles.gd")
 
 const AIM_HEIGHT := 1.0                 # it aims at the player's chest
 const BEAM_REACH := 1.5                 # the beam goes this many times shoot_range before it gives out
-const LASER_COLOR := Color(5.0, 0.3, 0.22)
-const LASER_WIDTH := Vector2(0.006, 0.016)   # half-width at the start of the charge and at the lock
+const LASER_COLOR := Color(5.0, 0.3, 0.22)     # the glow around the core
+const CORE_COLOR := Color(5.0, 3.2, 0.5)       # parry yellow: this can be parried
+const LOCK_CORE_COLOR := Color(6.0, 4.6, 0.8)  # brighter and yellower at the lock
+const LASER_WIDTH := Vector2(0.006, 0.016)   # half-width of the core at the start of the charge and at the lock
+const GLOW_WIDTH := 2.6                       # the red glow is this many times as wide as the core
 const LASER_PIXEL := 0.0012             # never thinner than this share of its distance from the camera (a pixel or two)
 const LOCK_FLASH_RATE := 22.0           # flashes a second while locked
 const DOT_SIZE := Vector2(0.1, 0.26)
-const BEAM_COLOR := Color(6.0, 2.2, 1.8)
-const REFLECT_COLOR := Color(5.0, 4.0, 1.2)   # parry yellow
+const BEAM_COLOR := Color(6.0, 0.6, 0.3)      # the beam's red glow; its core is CORE_COLOR
+const REFLECT_COLOR := Color(5.0, 4.0, 1.2)   # parry yellow, all of it
 const BEAM_WIDTH := 0.1
 const BEAM_FADE := 0.22
 const CHARGE_SOUND: AudioStream = preload("res://assets/audio/sfx/enemies/sniper_charge.wav")
@@ -51,11 +57,14 @@ const EYE_RADIUS := 0.06
 const EYE_OFFSET := Vector3(0.0, 0.12, 0.13)  # on the head bone: the middle of the face
 const EYE_GLOW_SIZE := Vector2(0.12, 0.3)   # the glow around the eye at rest and at the lock
 const EYE_GLOW_ENERGY := Vector2(0.1, 0.35)   # multiplies EYE_COLOR
-const REPOSITION_DISTANCE := Vector2(6.0, 12.0)   # how far it moves after a shot
-const REPOSITION_KEEP_AWAY := 8.0            # it doesn't move closer to the player than this
-const REPOSITION_PAUSE := 0.5                # after the shot it holds still this long (the shoot animation), then moves
-const REPOSITION_TIMEOUT := 4.0              # gives up on getting there after this long
-const REPOSITION_ARRIVED := 1.0
+const DASH_DISTANCE := Vector2(3.5, 6.0)      # how far it dashes aside after a shot
+const DASH_SPEED := 16.0                      # m/s: a dash takes about a third of a second
+const DASH_PAUSE := 0.25                      # after the shot it holds still this long, then dashes
+const DASH_KEEP_AWAY := 8.0                   # it doesn't dash closer to the player than this
+
+# Read by DodgeSmear to size the streak
+var dodge_speed := DASH_SPEED
+var dodge_duration := 0.3
 
 @onready var shoot_timer: Timer = $ShootTimer
 @onready var muzzle: Marker3D = $Muzzle
@@ -67,14 +76,16 @@ var out_of_sight := 0.0
 var locked := false
 var laser_mesh: ImmediateMesh
 var laser_material: StandardMaterial3D
+var core_material: StandardMaterial3D
 var laser: MeshInstance3D
 var dot: MeshInstance3D
 var charge_audio: AudioStreamPlayer3D
 var eye: MeshInstance3D
 var eye_glow: MeshInstance3D
 var eye_glow_material: StandardMaterial3D
-var reposition_to := Vector3.INF         # where it is moving after a shot; INF when it isn't
-var reposition_left := 0.0
+var dash_to := Vector3.INF              # where it will dash after the shot; INF when it won't
+var dash_velocity := Vector3.ZERO
+var dash_left := 0.0                     # seconds of dash still to go; above 0 while dashing
 var since_shot := INF
 
 static var _glow_texture: GradientTexture2D
@@ -191,7 +202,7 @@ func update_charge(delta: float) -> void:
 		stop_charge()
 		shoot_timer.start(firing_rate)
 		since_shot = 0.0
-		_plan_reposition()
+		_plan_dash()
 		return
 	_draw_laser()
 
@@ -216,19 +227,24 @@ func _draw_laser() -> void:
 	var k := clampf(charge / maxf(charge_time - lock_time, 0.01), 0.0, 1.0)
 	var width := lerpf(LASER_WIDTH.x, LASER_WIDTH.y, k)
 	var brightness := lerpf(0.35, 1.0, k)
+	var flash := locked and fmod(charge * LOCK_FLASH_RATE, 1.0) < 0.5
 	if locked:
-		brightness = 1.4 if fmod(charge * LOCK_FLASH_RATE, 1.0) < 0.5 else 0.5
-	laser_material.albedo_color = LASER_COLOR * brightness
-	_set_eye_glow(k, locked and brightness > 1.0)
+		brightness = 1.4 if flash else 0.6
+	laser_material.albedo_color = LASER_COLOR * brightness * (0.6 if locked else 1.0)
+	core_material.albedo_color = (LOCK_CORE_COLOR if locked else CORE_COLOR) * brightness
+	_set_eye_glow(k, flash)
 	laser_mesh.clear_surfaces()
-	laser_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	laser_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, laser_material)
+	_ribbon(laser_mesh, from, end, width * GLOW_WIDTH, eye)
+	laser_mesh.surface_end()
+	laser_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, core_material)
 	_ribbon(laser_mesh, from, end, width, eye)
 	laser_mesh.surface_end()
 	laser.visible = true
 	dot.visible = not hit.is_empty() and not hit.collider.is_in_group("Player")   # on the player it would sit in front of the camera
 	dot.global_position = end - direction * 0.03
-	dot.scale = Vector3.ONE * lerpf(DOT_SIZE.x, DOT_SIZE.y, k) * (1.3 if locked and brightness > 1.0 else 1.0)
-	(dot.material_override as StandardMaterial3D).albedo_color = LASER_COLOR * brightness
+	dot.scale = Vector3.ONE * lerpf(DOT_SIZE.x, DOT_SIZE.y, k) * (1.3 if flash else 1.0)
+	(dot.material_override as StandardMaterial3D).albedo_color = core_material.albedo_color
 
 
 # A two-point camera-facing strip, never thinner than a pixel or two however far off its ends are
@@ -261,7 +277,7 @@ func _fire() -> void:
 		OffhandShield.BeamResult.PARRIED:
 			# Straight back along its own line, into the sniper
 			spawn_beam(get_tree(), from, end, BEAM_COLOR)
-			spawn_beam(get_tree(), end, global_position + Vector3.UP * 1.2, REFLECT_COLOR)
+			spawn_beam(get_tree(), end, global_position + Vector3.UP * 1.2, REFLECT_COLOR, LOCK_CORE_COLOR)
 			if has_method("hit_flash"):
 				call("hit_flash", global_position + Vector3.UP * 1.2, 3.0, 1.9)
 			Audio.play_at(global_position, FIRE_SOUND, 0.8)
@@ -284,36 +300,43 @@ func _die_from_reflection() -> void:
 
 # A beam's flash: a bright camera-facing strip that fades out in BEAM_FADE seconds. It lives in the scene, not on the
 # sniper, so it outlasts a sniper its own reflected beam has just killed.
-static func spawn_beam(tree: SceneTree, from: Vector3, to: Vector3, color: Color) -> void:
+# `color` is the glow; `core` the narrower bright middle.
+static func spawn_beam(tree: SceneTree, from: Vector3, to: Vector3, color: Color, core: Color = CORE_COLOR) -> void:
 	_build_textures()
 	var camera := tree.root.get_camera_3d()
 	var eye := camera.global_position if camera else from + Vector3.UP
+	var glow_material := _strip_material(color)
+	var core_strip := _strip_material(core * 1.3)
 	var beam_mesh := ImmediateMesh.new()
-	beam_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	beam_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, glow_material)
 	_ribbon(beam_mesh, from, to, BEAM_WIDTH, eye)
 	beam_mesh.surface_end()
-	var material := _strip_material(color)
+	beam_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, core_strip)
+	_ribbon(beam_mesh, from, to, BEAM_WIDTH * 0.4, eye)
+	beam_mesh.surface_end()
 	var beam := MeshInstance3D.new()
 	beam.mesh = beam_mesh
-	beam.material_override = material
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var parent := tree.current_scene if tree.current_scene else tree.root
 	parent.add_child(beam)
-	var tween := beam.create_tween()
-	tween.tween_property(material, "albedo_color", Color(0, 0, 0, 1), BEAM_FADE).set_ease(Tween.EASE_IN)
-	tween.tween_callback(beam.queue_free)
+	var tween := beam.create_tween().set_parallel()
+	tween.tween_property(glow_material, "albedo_color", Color(0, 0, 0, 1), BEAM_FADE).set_ease(Tween.EASE_IN)
+	tween.tween_property(core_strip, "albedo_color", Color(0, 0, 0, 1), BEAM_FADE).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(beam.queue_free)
 
 
 # ---------------------------
-# Moving after a shot
+# Dashing aside after a shot
 # ---------------------------
-# A spot to the side of the line to the player, REPOSITION_DISTANCE away on the navigation mesh, that it can reach,
-# that isn't closer to the player than REPOSITION_KEEP_AWAY or out of range, and that it can see the player from
-func _plan_reposition() -> void:
-	reposition_to = Vector3.INF
+# A spot to the side of the line to the player, DASH_DISTANCE away, that it can dash to in a straight line on the
+# navigation mesh, that isn't closer to the player than DASH_KEEP_AWAY or out of range, and that it can see the
+# player from. None found (a narrow ledge, a corner): it stays put.
+func _plan_dash() -> void:
+	dash_to = Vector3.INF
 	if not is_instance_valid(target):
 		return
 	var map := get_world_3d().navigation_map
+	var here := navmesh_point_here()
 	var to_player := target.global_position - global_position
 	to_player.y = 0.0
 	var side := to_player.cross(Vector3.UP).normalized()
@@ -321,46 +344,68 @@ func _plan_reposition() -> void:
 	var first_side := 1.0 if randf() < 0.5 else -1.0
 	for attempt in 10:
 		var way := side * (first_side if attempt % 2 == 0 else -first_side)
-		way = way.rotated(Vector3.UP, randf_range(-0.7, 0.7))
-		var spot := NavigationServer3D.map_get_closest_point(map, global_position + way * randf_range(REPOSITION_DISTANCE.x, REPOSITION_DISTANCE.y))
-		if spot.distance_to(global_position) < REPOSITION_DISTANCE.x * 0.6:
+		way = way.rotated(Vector3.UP, randf_range(-0.5, 0.5))
+		var spot := NavigationServer3D.map_get_closest_point(map, here + way * randf_range(DASH_DISTANCE.x, DASH_DISTANCE.y))
+		var straight := Vector2(spot.x - here.x, spot.z - here.z).length()
+		if straight < DASH_DISTANCE.x * 0.7 or absf(spot.y - here.y) > 0.6:
 			continue
 		var from_player := spot.distance_to(target.global_position)
-		if from_player < REPOSITION_KEEP_AWAY or from_player > shoot_range * 0.9:
+		if from_player < DASH_KEEP_AWAY or from_player > shoot_range * 0.9:
+			continue
+		# Straight there: the path is no longer than the straight line, so nothing is in the way
+		var path := NavigationServer3D.map_get_path(map, here, spot, true)
+		if path.is_empty() or path[path.size() - 1].distance_to(spot) > 0.3:
+			continue
+		var length := 0.0
+		for n in range(1, path.size()):
+			length += path[n - 1].distance_to(path[n])
+		if length > straight * 1.1:
 			continue
 		var hit := _ray(spot + Vector3.UP * eye_height, _target_point())
 		if not hit.is_empty() and hit.collider != target:
 			continue
-		var path := NavigationServer3D.map_get_path(map, navmesh_point_here(), spot, true)
-		if path.is_empty() or path[path.size() - 1].distance_to(spot) > 0.5:
-			continue
-		reposition_to = spot
-		reposition_left = REPOSITION_TIMEOUT
+		dash_to = spot
 		return
 
 
-func is_repositioning() -> bool:
-	return reposition_to != Vector3.INF
+func will_dash() -> bool:
+	return dash_to != Vector3.INF
+
+
+func is_dash_running() -> bool:
+	return dash_left > 0.0
+
+
+func start_dash() -> void:
+	var flat := dash_to - navmesh_point_here()
+	flat.y = 0.0
+	dash_to = Vector3.INF
+	dash_left = flat.length() / DASH_SPEED
+	dodge_duration = dash_left
+	dash_velocity = flat.normalized() * DASH_SPEED
+	DodgeSmear.vanish(self, dash_velocity)
+
+
+func update_dash(delta: float) -> void:
+	dash_left -= delta
+	velocity = dash_velocity
+	move_and_slide()
+	if dash_left <= 0.0:
+		end_dash()
+
+
+func end_dash() -> void:
+	dash_left = 0.0
+	velocity = Vector3.ZERO
+	if is_dodging:
+		is_dodging = false
+		set_dodge_vanished(false)
+		dodge_ended()
 
 
 func _physics_process(delta):
 	super(delta)
 	since_shot += delta
-	if is_repositioning():
-		reposition_left -= delta
-		var flat := reposition_to - global_position
-		flat.y = 0.0
-		if flat.length() < REPOSITION_ARRIVED or reposition_left <= 0.0 or destroyed:
-			reposition_to = Vector3.INF
-
-
-func chase_destination() -> Vector3:
-	return reposition_to if is_repositioning() else target.global_position
-
-
-# On the way to its new spot it doesn't stop to aim
-func can_start_attack() -> bool:
-	return not is_repositioning()
 
 
 # ---------------------------
@@ -415,18 +460,19 @@ func _set_eye_glow(k: float, flash: bool) -> void:
 		return
 	var size := lerpf(EYE_GLOW_SIZE.x, EYE_GLOW_SIZE.y, k * k) * (1.25 if flash else 1.0)
 	eye_glow.scale = Vector3.ONE * size
-	eye_glow_material.albedo_color = EYE_COLOR * lerpf(EYE_GLOW_ENERGY.x, EYE_GLOW_ENERGY.y, k)
-	(eye.material_override as StandardMaterial3D).albedo_color = EYE_COLOR * lerpf(0.3, 1.0, k)   # dim at rest, so only aiming eyes bloom
+	var colour := LOCK_CORE_COLOR if flash else EYE_COLOR   # yellow flashes at the lock: parry now
+	eye_glow_material.albedo_color = colour * lerpf(EYE_GLOW_ENERGY.x, EYE_GLOW_ENERGY.y, k)
+	(eye.material_override as StandardMaterial3D).albedo_color = colour * lerpf(0.3, 1.0, k)   # dim at rest, so only aiming eyes bloom
 
 
 func _build_laser() -> void:
 	_build_textures()
 	laser_mesh = ImmediateMesh.new()
 	laser_material = _strip_material(LASER_COLOR)
+	core_material = _strip_material(CORE_COLOR)
 	laser = MeshInstance3D.new()
 	laser.top_level = true
 	laser.mesh = laser_mesh
-	laser.material_override = laser_material
 	laser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	laser.extra_cull_margin = 16384.0   # rebuilt every frame; never culled
 	laser.visible = false
@@ -480,8 +526,8 @@ static func _build_textures() -> void:
 
 
 # ---------------------------
-# The sniper's attack state: it stays put, facing the player, and charges a shot whenever it is ready; between shots
-# (the shoot animation holds its last frame) it waits. Out of range or sight while waiting, it moves on.
+# The sniper's attack state: it stays put, facing the player, and charges a shot whenever it is ready. After a shot it
+# dashes aside, then waits for the next. Out of range or sight while waiting, it moves on.
 # ---------------------------
 class AimState:
 	var enemy
@@ -500,9 +546,12 @@ class AimState:
 		if enemy.charge >= 0.0:
 			enemy.update_charge(delta)
 			return
-		if enemy.is_repositioning():
-			if enemy.since_shot >= enemy.REPOSITION_PAUSE:
-				enemy.change_state("Chase")   # off to its new spot
+		if enemy.is_dash_running():
+			enemy.update_dash(delta)
+			return
+		if enemy.will_dash():
+			if enemy.since_shot >= enemy.DASH_PAUSE:
+				enemy.start_dash()
 			return
 		if not enemy.is_in_attack_range():
 			enemy.change_state("Chase")
@@ -513,5 +562,7 @@ class AimState:
 
 	func exit():
 		enemy.stop_charge()
+		enemy.end_dash()
+		enemy.dash_to = Vector3.INF
 		if enemy.attack_animation_exit != "" and not enemy.destroyed:
 			enemy.anim.play(enemy.attack_animation_exit)

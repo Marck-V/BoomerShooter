@@ -125,8 +125,9 @@ README describes the game. This file is what to know before changing it: workflo
   since the parry is their answer) and the boss. The Godot Man summons grunts only.
 - The sniper (`enemy_sniper`) charges a laser for 2 s, locks for the last 0.35 s, then fires a beam for 80 damage. A
   parry as it fires kills it; a raised shield stops the beam but shatters. It is dark glass with one red eye (set up in
-  code, `_dress()`), the laser comes from the eye, and the eye blazes up over the charge. After each shot it moves
-  6-12 m to the side, to a spot it can see the player from. The flyer is the enemy that shoots projectiles. The dodger and melee dodger were cut (old saves map them through `checkpoints.gd` `RENAMED`).
+  code, `_dress()`), the laser comes from the eye, and the eye blazes up over the charge. The laser and beam have a
+  parry-yellow core in a red glow (yellow means parryable everywhere); at the lock the core and eye flash yellow. After
+  each shot it dashes 3.5-6 m aside with the dodge smear, to a spot it can see the player from. The flyer is the enemy that shoots projectiles. The dodger and melee dodger were cut (old saves map them through `checkpoints.gd` `RENAMED`).
 - Weapons and the shield are handed out two ways only: a `weapon_unlock` map entity (`unlocks`, `wave`, `after_wave`; a
   weapon stands on a podium) or a boss reward (`unlocks_on_death` plus a `boss_reward` marker). Order: shotgun after the
   Godot Man, rifle after level 2's arena fight, flamethrower at level 2's key hub, lightning gun at the start of level 3.
