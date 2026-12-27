@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="FuncGodotFGDPointClass" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/func_godot/src/fgd/func_godot_fgd_point_class.gd" id="1_point"]
+[ext_resource type="PackedScene" path="res://scenes/props/archive/archive_terminal.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_point")
+scene_file = ExtResource("2_scene")
+classname = "archive_terminal"
+description = "A CRT terminal on a stand, its screen full of amber waveforms."
+auto_apply_to_matching_node_properties = true
+class_properties = {
+"angle": 0.0
+}
+class_property_descriptions = {
+"angle": "Facing (degrees, 0 = north): the screen"
+}
+meta_properties = {
+"color": Color(0.9, 0.6, 0.2, 1),
+"size": AABB(-14, -18, 0, 14, 18, 54)
+}
+node_class = ""

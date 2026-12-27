@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="FuncGodotFGDPointClass" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/func_godot/src/fgd/func_godot_fgd_point_class.gd" id="1_point"]
+[ext_resource type="PackedScene" path="res://scenes/props/archive/archive_toppled_stack.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_point")
+scene_file = ExtResource("2_scene")
+classname = "archive_toppled_stack"
+description = "A shelf bay fallen on its back with its books spilled in front of it. About 2.3 by 4.5 m; the spill lies on the side the angle faces."
+auto_apply_to_matching_node_properties = true
+class_properties = {
+"angle": 0.0
+}
+class_property_descriptions = {
+"angle": "Facing (degrees, 0 = north): the side the spilled books lie on"
+}
+meta_properties = {
+"color": Color(0.55, 0.38, 0.2, 1),
+"size": AABB(-40, -72, 0, 40, 72, 40)
+}
+node_class = ""

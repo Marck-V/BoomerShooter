@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="FuncGodotFGDPointClass" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/func_godot/src/fgd/func_godot_fgd_point_class.gd" id="1_point"]
+[ext_resource type="PackedScene" path="res://scenes/props/archive/archive_catalogue.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_point")
+scene_file = ExtResource("2_scene")
+classname = "archive_catalogue"
+description = "A card catalogue, 6 by 8 drawers, one pulled out."
+auto_apply_to_matching_node_properties = true
+class_properties = {
+"angle": 0.0
+}
+class_property_descriptions = {
+"angle": "Facing (degrees, 0 = north): the drawer fronts"
+}
+meta_properties = {
+"color": Color(0.55, 0.38, 0.2, 1),
+"size": AABB(-24, -24, 0, 24, 24, 54)
+}
+node_class = ""

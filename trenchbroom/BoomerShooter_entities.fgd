@@ -126,3 +126,32 @@
 
 @SolidClass color(255 77 204) = fall_trigger : "Invisible volume under open ledges. A player who falls in is put back on the last solid ground they stood on, minus a little health; an enemy that falls in dies. Draw it wide and flat, a few metres below the lowest floor above it."
 []
+
+@PointClass color(140 97 51) size(-36 -36 0, 36 36 100) = archive_bookshelf : "A wall of 3D bookshelf bays (2.25 m wide, 3.125 m tall, count side by side and tiers high), centred on the entity, back against the wall behind it."
+[
+	angle(float) : "Facing (degrees, 0 = north): the way the books face" : "0.0"
+	count(integer) : "Bays side by side in the row" : 1
+	tiers(integer) : "Bays stacked up from the entity (3.125 m each)" : 1
+	ladder(integer) : "The bay with a rolling ladder, counted from the left as you face the row (0: none)" : 0
+	variant(integer) : "1-3: every bay the same design; 0: mixed" : 0
+]
+
+@PointClass color(140 97 51) size(-40 -72 0, 40 72 40) = archive_toppled_stack : "A shelf bay fallen on its back with its books spilled in front of it. About 2.3 by 4.5 m; the spill lies on the side the angle faces."
+[
+	angle(float) : "Facing (degrees, 0 = north): the side the spilled books lie on" : "0.0"
+]
+
+@PointClass color(140 97 51) size(-24 -24 0, 24 24 54) = archive_catalogue : "A card catalogue, 6 by 8 drawers, one pulled out."
+[
+	angle(float) : "Facing (degrees, 0 = north): the drawer fronts" : "0.0"
+]
+
+@PointClass color(230 153 51) size(-14 -18 0, 14 18 54) = archive_terminal : "A CRT terminal on a stand, its screen full of amber waveforms."
+[
+	angle(float) : "Facing (degrees, 0 = north): the screen" : "0.0"
+]
+
+@PointClass color(255 178 89) size(-12 -12 -16, 12 12 16) = archive_lamp : "A cage lamp on a long chain that rises into the dark. The entity is the globe's centre. Visual only: add the light in the level scene."
+[
+	prop_scale(float) : "Size (the hall's lamps hang high and use 2)" : "1.0"
+]

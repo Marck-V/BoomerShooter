@@ -26,10 +26,15 @@
 [ext_resource type="Resource" path="res://trenchbroom/entities/wave_trigger.tres" id="e_wave_trigger"]
 [ext_resource type="Resource" path="res://trenchbroom/entities/window.tres" id="e_window"]
 [ext_resource type="Resource" path="res://trenchbroom/entities/fall_trigger.tres" id="e_fall_trigger"]
+[ext_resource type="Resource" path="res://trenchbroom/entities/archive_bookshelf.tres" id="e_archive_bookshelf"]
+[ext_resource type="Resource" path="res://trenchbroom/entities/archive_toppled_stack.tres" id="e_archive_toppled_stack"]
+[ext_resource type="Resource" path="res://trenchbroom/entities/archive_catalogue.tres" id="e_archive_catalogue"]
+[ext_resource type="Resource" path="res://trenchbroom/entities/archive_terminal.tres" id="e_archive_terminal"]
+[ext_resource type="Resource" path="res://trenchbroom/entities/archive_lamp.tres" id="e_archive_lamp"]
 
 [resource]
 script = ExtResource("1_qkuc6")
 fgd_name = "BoomerShooter"
 base_fgd_files = Array[Resource]([ExtResource("1_rcank")])
-entity_definitions = Array[Resource]([ExtResource("e_info_player_start"), ExtResource("e_enemy_horde"), ExtResource("e_enemy_sniper"), ExtResource("e_enemy_flyer"), ExtResource("e_pickup"), ExtResource("e_wave_trigger"), ExtResource("e_locked_door"), ExtResource("e_grapple_point"), ExtResource("e_key_door"), ExtResource("e_level_key"), ExtResource("e_enemy_bomber"), ExtResource("e_enemy_brute"), ExtResource("e_checkpoint"), ExtResource("e_hand_boss"), ExtResource("e_enemy_swordsman"), ExtResource("e_barrel"), ExtResource("e_explosive_barrel"), ExtResource("e_window"), ExtResource("e_weapon_unlock"), ExtResource("e_hint_trigger"), ExtResource("e_godot_boss"), ExtResource("e_boss_reward"), ExtResource("e_barrier"), ExtResource("e_fall_trigger")])
+entity_definitions = Array[Resource]([ExtResource("e_info_player_start"), ExtResource("e_enemy_horde"), ExtResource("e_enemy_sniper"), ExtResource("e_enemy_flyer"), ExtResource("e_pickup"), ExtResource("e_wave_trigger"), ExtResource("e_locked_door"), ExtResource("e_grapple_point"), ExtResource("e_key_door"), ExtResource("e_level_key"), ExtResource("e_enemy_bomber"), ExtResource("e_enemy_brute"), ExtResource("e_checkpoint"), ExtResource("e_hand_boss"), ExtResource("e_enemy_swordsman"), ExtResource("e_barrel"), ExtResource("e_explosive_barrel"), ExtResource("e_window"), ExtResource("e_weapon_unlock"), ExtResource("e_hint_trigger"), ExtResource("e_godot_boss"), ExtResource("e_boss_reward"), ExtResource("e_barrier"), ExtResource("e_fall_trigger"), ExtResource("e_archive_bookshelf"), ExtResource("e_archive_toppled_stack"), ExtResource("e_archive_catalogue"), ExtResource("e_archive_terminal"), ExtResource("e_archive_lamp")])
 metadata/_custom_type_script = "uid://b77xkxr0m5nqw"

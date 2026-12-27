@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/props/archive_prop.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://models/archive_props/archive_toppled_stack.glb" id="2_model"]
+
+[node name="ArchiveToppledStack" type="Node3D"]
+script = ExtResource("1_script")
+models = Array[PackedScene]([ExtResource("2_model")])

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="FuncGodotFGDPointClass" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/func_godot/src/fgd/func_godot_fgd_point_class.gd" id="1_point"]
+[ext_resource type="PackedScene" path="res://scenes/props/archive/archive_lamp.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_point")
+scene_file = ExtResource("2_scene")
+classname = "archive_lamp"
+description = "A cage lamp on a long chain that rises into the dark. The entity is the globe's centre. Visual only: add the light in the level scene."
+auto_apply_to_matching_node_properties = true
+class_properties = {
+"prop_scale": 1.0
+}
+class_property_descriptions = {
+"prop_scale": "Size (the hall's lamps hang high and use 2)"
+}
+meta_properties = {
+"color": Color(1.0, 0.7, 0.35, 1),
+"size": AABB(-12, -12, -16, 12, 12, 16)
+}
+node_class = ""
