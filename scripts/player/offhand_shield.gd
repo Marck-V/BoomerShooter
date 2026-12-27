@@ -892,6 +892,10 @@ func _start_throw() -> void:
 func _spawn_thrown(start: Vector3) -> void:
 	thrown = Node3D.new()
 	thrown_spinner = _make_disc(false)
+	# The model is built shadowless for the hand (a held model shouldn't shadow the world from in front of the camera),
+	# but out in the level, flying or hovering, it should cast one like any other object
+	for child in thrown_spinner.find_children("*", "MeshInstance3D", true, false):
+		(child as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	thrown.add_child(thrown_spinner)
 	var light := OmniLight3D.new()
 	light.light_color = Color(0.3, 0.8, 1.0)
