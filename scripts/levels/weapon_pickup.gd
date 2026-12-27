@@ -2,7 +2,8 @@ extends Area3D
 class_name WeaponPickup
 
 # A weapon on a podium. The podium rises out of the floor, the weapon floats and spins above it, and the player takes it
-# by pressing interact next to it: that hands it over (GlobalVariables.unlock), shows a note, and fires `taken`. Built in code
+# by pressing interact next to it: that hands it over (GlobalVariables.unlock), shows a note, and fires `taken`; then the
+# podium sinks back into the floor and is gone. Built in code
 # (a boss's reward, or a weapon_unlock map entity):
 #   WeaponPickup.spawn(tree, floor_position, "shotgun", WeaponPickup.MODELS["shotgun"])
 
@@ -16,8 +17,9 @@ const MODELS := {
 	"lightning": "res://models/lightning_gun/lightning_gun.glb",
 }
 
-const PODIUM_SIZE := Vector3(1.8, 1.1, 1.8)
+const PODIUM_SIZE := Vector3(1.8, 0.935, 1.8)
 const RISE_TIME := 1.4
+const SINK_TIME := 1.6
 const MODEL_LENGTH := 1.5             # the weapon is scaled to this long
 const HOVER_HEIGHT := 0.9             # above the podium's top
 const SPIN_SPEED := 1.3
@@ -168,6 +170,18 @@ func _take() -> void:
 		lines.append("Press %s to equip it." % NoteBox.key(slot[weapon_id]))
 	NoteBox.show_note(get_tree(), "%s ACQUIRED" % weapon_id.to_upper(), lines, NOTE_TIME)
 	taken.emit()
+	_sink()
+
+
+# Lowers the empty podium back into the floor, then removes it. It stops being solid first, so it can't carry or trap the
+# player as it goes down.
+func _sink() -> void:
+	podium.collision_layer = 0
+	var tween := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_interval(0.4)
+	tween.tween_property(podium, "position:y", -PODIUM_SIZE.y - 0.3, SINK_TIME)
+	tween.tween_callback(queue_free)
+	Audio.play_at(global_position, "assets/audio/sfx/environment/garage_door_open.wav")
 
 
 # The combined size of every mesh under the node, in the node's own space
