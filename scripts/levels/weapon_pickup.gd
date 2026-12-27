@@ -2,10 +2,19 @@ extends Area3D
 class_name WeaponPickup
 
 # A weapon on a podium. The podium rises out of the floor, the weapon floats and spins above it, and the player takes it
-# by pressing interact next to it: that hands it over (GlobalVariables.unlock), shows a note, and fires `taken`. Built in code:
-#   WeaponPickup.spawn(tree, floor_position, "shotgun", "res://models/weapons/Shotgun.glb")
+# by pressing interact next to it: that hands it over (GlobalVariables.unlock), shows a note, and fires `taken`. Built in code
+# (a boss's reward, or a weapon_unlock map entity):
+#   WeaponPickup.spawn(tree, floor_position, "shotgun", WeaponPickup.MODELS["shotgun"])
 
 signal taken
+
+# The model shown on the podium for each weapon
+const MODELS := {
+	"shotgun": "res://models/weapons/Shotgun.glb",
+	"rifle": "res://models/assault_rifle/assault_rifle.glb",
+	"flamethrower": "res://models/weapons/Flamethrower.glb",
+	"lightning": "res://models/lightning_gun/lightning_gun.glb",
+}
 
 const PODIUM_SIZE := Vector3(1.8, 1.1, 1.8)
 const RISE_TIME := 1.4
@@ -18,6 +27,7 @@ const NOTE_TIME := 8.0
 
 var weapon_id := "shotgun"
 var model_path := ""
+var rise := true                      # false: already standing when it appears (nothing to watch rise)
 var podium: StaticBody3D
 var display: Node3D
 var light: OmniLight3D
@@ -30,6 +40,7 @@ static func spawn(tree: SceneTree, floor_position: Vector3, id: String, model: S
 	var pickup := WeaponPickup.new()
 	pickup.weapon_id = id
 	pickup.model_path = model
+	pickup.position = floor_position   # before it enters the tree, so the rising sound plays where it stands
 	tree.current_scene.add_child(pickup)
 	pickup.global_position = floor_position
 	return pickup
@@ -100,6 +111,13 @@ func _ready() -> void:
 	light.omni_range = 9.0
 	light.position.y = PODIUM_SIZE.y + HOVER_HEIGHT
 	add_child(light)
+
+	if not rise:
+		display.visible = true
+		ready_to_take = true
+		light.light_energy = 3.0
+		set_deferred("monitoring", true)
+		return
 
 	# Rises out of the floor, then the weapon appears and can be taken
 	podium.position.y = -PODIUM_SIZE.y - 0.3

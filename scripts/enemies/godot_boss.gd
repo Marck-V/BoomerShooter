@@ -35,7 +35,7 @@ const THRUST_TIME := 0.55          # seconds into the attack clip when the hands
 @export_category("Basic Attributes")
 @export var health_bar: Control
 @export var boss_name := "Godot Man"   # shown under the health bar
-const REWARD_MODELS := {"shotgun": "res://models/weapons/Shotgun.glb"}
+
 @export var unlocks_on_death := ""    # a weapon id handed to the player when the boss is beaten (the shotgun, in level 1)
 @export_file("*.tscn") var next_level := ""   # when set, killing the boss opens a portal to this level instead of ending the game
 # How fast the whole fight runs: wind-ups, swings, holds, recoveries, stuns, animations, cooldowns, the gaps between
@@ -255,7 +255,7 @@ func finish_fight() -> void:
 	# player has walked up and taken it
 	var marker := _find_reward_marker()
 	if unlocks_on_death != "" and marker != null and not GlobalVariables.is_unlocked(unlocks_on_death):
-		var pickup := WeaponPickup.spawn(get_tree(), floor_point(marker.global_position), unlocks_on_death, REWARD_MODELS.get(unlocks_on_death, ""))
+		var pickup := WeaponPickup.spawn(get_tree(), floor_point(marker.global_position), unlocks_on_death, WeaponPickup.MODELS.get(unlocks_on_death, ""))
 		pickup.taken.connect(_open_exit)
 		return
 	if unlocks_on_death != "" and not GlobalVariables.is_unlocked(unlocks_on_death):

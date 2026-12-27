@@ -4156,7 +4156,7 @@
 }
 // entity 110
 {
-"classname" "shield_pickup"
+"classname" "weapon_unlock"
 "origin" "2720 512 180"
 "wave" "ambush"
 }

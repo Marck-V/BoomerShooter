@@ -27,7 +27,7 @@
 [ext_resource type="Script" uid="uid://dydc2tucfx85g" path="res://scripts/levels/checkpoint.gd" id="23_20ih2"]
 [ext_resource type="PackedScene" uid="uid://cuwunojswrryo" path="res://scenes/enemies/enemy_ranged.tscn" id="24_c7752"]
 [ext_resource type="Script" uid="uid://d4hu2pj886bo4" path="res://scripts/levels/barrier.gd" id="24_ec83w"]
-[ext_resource type="Script" uid="uid://bw4muha1mbws5" path="res://scripts/levels/shield_pickup.gd" id="25_yvrdr"]
+[ext_resource type="Script" uid="uid://bw4muha1mbws5" path="res://scripts/levels/weapon_unlock.gd" id="25_yvrdr"]
 [ext_resource type="Script" uid="uid://bfo2aykuwm4xa" path="res://scripts/levels/grapple_point.gd" id="26_rmpp7"]
 [ext_resource type="Script" uid="uid://cmhutkofe3xi1" path="res://scripts/levels/hint_trigger.gd" id="27_nj73s"]
 [ext_resource type="Script" uid="uid://fxdfot0o7uek" path="res://scripts/levels/level_key.gd" id="28_cmip8"]

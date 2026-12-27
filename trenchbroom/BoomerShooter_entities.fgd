@@ -27,7 +27,7 @@
 @SolidClass color(51 153 255) = wave_trigger : "Invisible volume. When the player enters, every enemy with the same wave spawns in."
 [
 	wave(string) : "Wave name (match the enemies and door)" : "arena"
-	manual(integer) : "0 = starts when the player walks in. 1 = never starts by itself: something else does, e.g. a shield_pickup with the same wave" : 0
+	manual(integer) : "0 = starts when the player walks in. 1 = never starts by itself: something else does, e.g. a weapon_unlock with the same wave" : 0
 	spawn_interval(float) : "Seconds between one enemy of the wave appearing and the next (0.1 = all at once, 1.5 = a trickle)" : "0.1"
 ]
 
@@ -101,10 +101,11 @@
 	health(float) : "Damage it takes to shatter (a pistol shot does 25; a hit that does not break it cracks it)" : "20.0"
 ]
 
-@PointClass color(102 255 255) size(-8 -8 -8, 8 8 8) = shield_pickup : "The shield, floating and spinning. Taking it unlocks the shield, shows how to use it, and starts the wave with the same name."
+@PointClass color(102 255 255) size(-8 -8 -8, 8 8 8) = weapon_unlock : "The shield or a weapon to keep. Taking it (interact) unlocks it, shows how to use it, and starts the wave named in wave. The shield floats on its own; a weapon stands on a podium."
 [
 	wave(string) : "Wave to start when it is taken (a wave_trigger with manual = 1). Leave empty for none" : ""
 	unlocks(string) : "What it hands over: shield, or a weapon id (shotgun, rifle, flamethrower, lightning)" : "shield"
+	after_wave(string) : "Hidden until this wave is cleared, then it appears (a weapon's podium rises out of the floor). Leave empty to be there from the start" : ""
 ]
 
 @SolidClass color(255 255 77) = hint_trigger : "Invisible volume. The first time the player walks in, a note appears at the bottom of the screen and fades out."

@@ -180,7 +180,9 @@ func _restore(level: Node) -> void:
 	_cleared_waves.clear()
 	_started_waves.clear()
 	_reached.clear()
-	for id in current.gone:
+	for saved_id in current.gone:
+		# The shield's pickup was called shield_pickup before it became weapon_unlock
+		var id: String = saved_id.replace("shield_pickup@", "weapon_unlock@")
 		var node: Node = _by_id.get(id)
 		if node == null and not id.contains("@") and not id.contains(LEGACY_MAP_PATH):
 			node = level.get_node_or_null(NodePath(id))   # a node placed by hand in the scene, found by its path

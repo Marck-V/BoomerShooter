@@ -6,6 +6,8 @@ extends Area3D
 
 const SpawnEffect = preload("res://scripts/levels/spawn_effect.gd")
 
+signal cleared   # every enemy of the wave is dead (a weapon_unlock with after_wave waits for it)
+
 @export var wave := ""
 @export var manual: int = 0           # 1: walking in does nothing; something else starts the wave by calling start()
 @export var spawn_interval := 0.1     # seconds between enemies appearing
@@ -115,6 +117,7 @@ func _wave_cleared() -> void:
 	Checkpoints.mark_wave_cleared(wave)
 	for door in _wave_doors():
 		door.unlock()
+	cleared.emit()
 
 
 # Found by walking the level (not a group), since a door's wave is only set after it enters the tree

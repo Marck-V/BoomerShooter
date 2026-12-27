@@ -1,9 +1,13 @@
 extends Area3D
 
-# A TrenchBroom point entity ("shield_pickup"): the shield, floating and spinning. Walking up to it shows the interact prompt, and
-# pressing interact hands the player the shield (GlobalVariables.unlock), shows a short how-to-use note, and starts the wave with the same name if there is one
-# (a wave_trigger with manual = 1), so the ambush begins the moment it is taken.
-# The unlock is saved with the profile, so dying afterwards keeps it; a checkpoint remembers that the pickup is gone.
+# A TrenchBroom point entity ("weapon_unlock") that hands the player something to keep: the shield or a weapon (`unlocks`:
+# shield, shotgun, rifle, flamethrower or lightning). Taking it works the same either way: walk up to it, press interact,
+# and it is unlocked (GlobalVariables.unlock, saved with the profile, so dying afterwards keeps it), a checkpoint remembers
+# that it is gone, and the wave named in `wave` starts (a wave_trigger with manual = 1), so an ambush can begin the moment
+# it is taken.
+# - The shield floats and spins in the open, and taking it opens a window on how to use it (the game pauses).
+# - A weapon stands on the podium the bosses' rewards use (WeaponPickup), and taking it shows the "ACQUIRED" note.
+# With `after_wave` set it stays hidden until that wave is cleared, then appears (a weapon's podium rises out of the floor).
 
 const ShieldModel = preload("res://scripts/player/shield_model.gd")
 const PICKUP_RADIUS := 1.6
@@ -17,6 +21,7 @@ const KEY_CATCHER := preload("res://scripts/levels/window_key_catcher.gd")
 
 @export var wave := ""
 @export var unlocks := "shield"
+@export var after_wave := ""
 
 var model: Node3D
 var time := 0.0
@@ -29,7 +34,61 @@ func _ready() -> void:
 	collision_mask = PhysicsLayers.PLAYER
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
+	# A map entity gets its properties after _ready, and a checkpoint may still remove it: wait for the map build and
+	# the restore to finish, as the wave triggers do
+	for i in 3:
+		await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	if after_wave.is_empty() or Checkpoints.is_wave_done(after_wave):
+		# (A wave begun before the checkpoint the run came back to never brings its enemies back, so it can't be cleared:
+		# it counts as done)
+		_appear(false)
+		return
+	for trigger in get_tree().current_scene.find_children("*", "Area3D", true, false):
+		if trigger.has_signal("cleared") and "wave" in trigger and trigger.wave == after_wave:
+			trigger.cleared.connect(_appear.bind(true), CONNECT_ONE_SHOT)
+			return
+	push_warning("%s: no wave_trigger has the wave \"%s\", so it appears straight away" % [name, after_wave])
+	_appear(false)
 
+
+func _appear(rise: bool) -> void:
+	if unlocks == "shield":
+		_build_shield()
+		return
+	var pickup := WeaponPickup.new()
+	pickup.weapon_id = unlocks
+	pickup.model_path = WeaponPickup.MODELS.get(unlocks, "")
+	pickup.rise = rise
+	add_child(pickup)
+	pickup.global_position = _floor_below()
+	pickup.taken.connect(_on_weapon_taken)
+
+
+func _on_weapon_taken() -> void:
+	taken = true
+	Checkpoints.mark_gone(self)
+	_start_wave()
+
+
+# The podium stands on the floor under the entity, wherever in the air it was placed
+func _floor_below() -> Vector3:
+	var from := global_position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 20.0, PhysicsLayers.ENVIRONMENT)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit["position"] if hit else global_position
+
+
+func _start_wave() -> void:
+	if wave.is_empty():
+		return
+	for trigger in get_tree().current_scene.find_children("*", "Area3D", true, false):
+		if trigger.has_method("start") and "wave" in trigger and trigger.wave == wave:
+			trigger.start()
+
+
+func _build_shield() -> void:
 	var shape := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
 	sphere.radius = PICKUP_RADIUS
@@ -83,10 +142,7 @@ func _take() -> void:
 	Audio.play("assets/audio/sfx/pickups/key_grab.mp3")
 	Checkpoints.mark_gone(self)
 	_show_window()
-	if not wave.is_empty():
-		for trigger in get_tree().current_scene.find_children("*", "Area3D", true, false):
-			if trigger.has_method("start") and "wave" in trigger and trigger.wave == wave:
-				trigger.start()
+	_start_wave()
 	model.visible = false
 	for child in get_children():
 		if child is OmniLight3D:
