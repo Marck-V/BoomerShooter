@@ -11,6 +11,10 @@ class_name LevelBase
 #
 # A level's own script only needs to override _level_ready() for anything extra once the level is built.
 
+signal built   # the map is built, the player placed and the navigation baked (scenery that measures the level waits for it)
+
+var is_built := false
+
 @onready var map: FuncGodotMap = $NavigationRegion3D/FuncGodotMap
 @onready var navigation: NavigationRegion3D = $NavigationRegion3D
 @onready var player: Node3D = $Player
@@ -32,6 +36,8 @@ func _ready() -> void:
 	_move_player_to_start()
 	# Always bake fresh so the nav mesh matches the current map (a mesh saved in the scene can go stale)
 	_bake_navigation()
+	is_built = true
+	built.emit()
 	Checkpoints.level_started(self)
 	_level_ready()
 
