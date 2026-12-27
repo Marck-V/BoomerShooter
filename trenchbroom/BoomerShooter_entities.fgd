@@ -10,7 +10,7 @@
 	wave(string) : "Wave name. Leave empty to spawn at level start; otherwise held until the matching wave_trigger fires" : ""
 ]
 
-@PointClass color(255 128 51) size(-16 -16 0, 16 16 56) = enemy_ranged : "Ranged enemy that fires energy balls."
+@PointClass color(255 128 51) size(-16 -16 0, 16 16 56) = enemy_sniper : "Sniper: from long range it charges a laser at the player for about two seconds, then fires a beam for 80 damage. Parry it as it fires and the beam kills the sniper; a raised shield stops it but shatters."
 [
 	wave(string) : "Wave name. Leave empty to spawn at level start; otherwise held until the matching wave_trigger fires" : ""
 ]
@@ -48,16 +48,6 @@
 @PointClass color(255 153 51) size(-8 -8 -8, 8 8 8) = level_key : "Key the player takes by walking up to it and pressing interact. Opens the key_door of the same colour."
 [
 	key(string) : "Which key this is: red or blue" : "red"
-]
-
-@PointClass color(255 128 51) size(-16 -16 0, 16 16 56) = enemy_dodger : "Ranged enemy that periodically sidesteps at random."
-[
-	wave(string) : "Wave name. Leave empty to spawn at level start; otherwise held until the matching wave_trigger fires" : ""
-]
-
-@PointClass color(255 64 153) size(-16 -16 0, 16 16 56) = enemy_melee_dodger : "Melee enemy that weaves toward the player with quick sidesteps."
-[
-	wave(string) : "Wave name. Leave empty to spawn at level start; otherwise held until the matching wave_trigger fires" : ""
 ]
 
 @PointClass color(191 204 230) size(-16 -16 0, 16 16 56) = enemy_swordsman : "Melee enemy with a sword. Opens with a dash from range, then a three-hit combo up close; A or C glows yellow and can be parried, B can't."

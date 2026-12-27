@@ -18,8 +18,7 @@ const ENERGY_BALL: PackedScene = preload("res://scenes/enemies/energy_ball.tscn"
 const SpawnEffect = preload("res://scripts/levels/spawn_effect.gd")
 # What the boss calls in, weighted by how often each is picked
 const ADD_SCENES := [
-	{"scene": preload("res://scenes/enemies/enemy_horde.tscn"), "weight": 3},
-	{"scene": preload("res://scenes/enemies/enemy_ranged.tscn"), "weight": 2},
+	{"scene": preload("res://scenes/enemies/enemy_horde.tscn"), "weight": 1},   # grunts only: a sniper's shot on top of the boss's own attacks is too much
 ]
 
 const PHASES := [

@@ -455,7 +455,7 @@ func rattle_player_camera(trauma: float) -> void:
 
 
 # ---------------------------
-# Dodging (the dodger, melee dodger and flyer, which set dodge_timer and pick the way)
+# Dodging (the flyer, which sets dodge_timer and picks the way)
 # ---------------------------
 var dodge_timer := 0.0   # until the next sidestep
 

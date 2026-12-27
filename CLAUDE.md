@@ -107,7 +107,7 @@ README describes the game. This file is what to know before changing it: workflo
   `_try_dodge()` (each dodging enemy picks its own direction), stepping up ledges (`move_and_step()`) and staying on the
   navigation mesh. Enemies have no gravity: the navigation mesh is what keeps them on the floor.
 - Grunts (`enemy_horde`) use the smooth chase (`smooth_movement`: acceleration, arc turns, leading the player, lanes,
-  getting unstuck). Ranged enemies and dodgers use the older chase in `enemy_states.gd`.
+  getting unstuck). Snipers use the older chase in `enemy_states.gd`; the flyer has its own.
 - Effects build their glow textures and unshaded materials with `FX.radial_texture()` and `FX.unshaded()`
   (`scripts/utilities/fx.gd`). Use them instead of setting up `GradientTexture2D` / `StandardMaterial3D` by hand.
 - Particles are always `GPUParticles3D` with a `ParticleProcessMaterial`, never `CPUParticles3D`: the CPU node is deprecated
@@ -121,7 +121,11 @@ README describes the game. This file is what to know before changing it: workflo
 ## Design decisions to keep
 
 - Level 1 is the introduction: the pistol only for the first half, the shield picked up about halfway (then the grapple), and
-  the shotgun given after the Godot Man boss. Enemy roster there: grunts (`enemy_horde`), ranged enemies and the boss.
+  the shotgun given after the Godot Man boss. Enemy roster there: grunts (`enemy_horde`), snipers (only after the shield,
+  since the parry is their answer) and the boss. The Godot Man summons grunts only.
+- The sniper (`enemy_sniper`) charges a laser for 2 s, locks for the last 0.35 s, then fires a beam for 80 damage. A
+  parry as it fires kills it; a raised shield stops the beam but shatters. The flyer is the enemy that shoots
+  projectiles. The dodger and melee dodger were cut (old saves map them through `checkpoints.gd` `RENAMED`).
 - Weapons and the shield are handed out two ways only: a `weapon_unlock` map entity (`unlocks`, `wave`, `after_wave`; a
   weapon stands on a podium) or a boss reward (`unlocks_on_death` plus a `boss_reward` marker). Order: shotgun after the
   Godot Man, rifle after level 2's arena fight, flamethrower at level 2's key hub, lightning gun at the start of level 3.

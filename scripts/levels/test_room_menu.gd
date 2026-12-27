@@ -212,6 +212,6 @@ func _switch_texture(on: bool) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-# "res://scenes/enemies/enemy_melee_dodger.tscn" -> "Melee Dodger"
+# "res://scenes/enemies/enemy_horde.tscn" -> "Horde"
 func _enemy_name(scene: PackedScene) -> String:
 	return scene.resource_path.get_file().get_basename().trim_prefix("enemy_").capitalize()

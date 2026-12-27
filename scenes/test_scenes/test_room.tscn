@@ -220,6 +220,6 @@ theme_override_colors/font_color = Color(1, 1, 1, 0.75)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
 theme_override_constants/outline_size = 4
 text = "TEST ROOM  (god mode: you can't die)
-Alt+1 horde   Alt+2 melee dodger   Alt+3 swordsman   Alt+4 ranged
-Alt+5 dodger   Alt+6 flyer   Alt+7 bomber   Alt+8 brute
+Alt+1 horde   Alt+2 swordsman   Alt+3 sniper
+Alt+4 flyer   Alt+5 bomber   Alt+6 brute
 Alt+0 clear enemies   Alt+F freeze / unfreeze AI"

@@ -1,6 +1,6 @@
 [gd_scene load_steps=10 format=4 uid="uid://cuwunojswrryo"]
 
-[ext_resource type="Script" uid="uid://uqhdxbmbjod1" path="res://scripts/enemies/enemy_ranged.gd" id="1_xbodr"]
+[ext_resource type="Script" uid="uid://uqhdxbmbjod1" path="res://scripts/enemies/enemy_sniper.gd" id="1_xbodr"]
 [ext_resource type="PackedScene" uid="uid://crq4rlg5k72xf" path="res://scenes/enemies/enemy_model.tscn" id="2_mt7bm"]
 [ext_resource type="Material" uid="uid://cnxhhb6kgdtfq" path="res://shaders/enemies/glass_shader.tres" id="3_w85hd"]
 [ext_resource type="Script" uid="uid://3rimacln7ilh" path="res://scripts/utilities/audio.gd" id="7_qhlw0"]
@@ -214,13 +214,12 @@ bind/52/bone = -1
 bind/52/pose = Transform3D(-1, -4.08618e-08, 1.21778e-15, 4.87804e-15, -1.19209e-07, 1, -4.092e-08, 1, -2.98023e-08, -0.089, -0.1132, -0.0152)
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_1phqv"]
-radius = 20.0
+radius = 40.0
 
-[node name="RangedEnemy" type="CharacterBody3D" groups=["Enemy"]]
+[node name="Sniper" type="CharacterBody3D" groups=["Enemy"]]
 collision_layer = 4
 collision_mask = 7
 script = ExtResource("1_xbodr")
-firing_rate = 2.0
 health = 75.0
 
 [node name="Enemy_Model" parent="." instance=ExtResource("2_mt7bm")]
@@ -403,7 +402,7 @@ one_shot = true
 wait_time = 0.6
 one_shot = true
 
-[node name="EnergyBallSpawnMarker" type="Marker3D" parent="."]
+[node name="Muzzle" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0.939)
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="."]
@@ -423,9 +422,5 @@ debug_color = Color(0.994694, 0, 0.217901, 0.42)
 [node name="AudioPlayer" type="Node3D" parent="."]
 script = ExtResource("7_qhlw0")
 
-[connection signal="timeout" from="ShootTimer" to="." method="_on_timer_timeout"]
-[connection signal="timeout" from="AttackStartCooldown" to="." method="_on_attack_start_cooldown_timeout"]
-[connection signal="body_entered" from="VisionArea" to="." method="_on_vision_area_body_entered"]
-[connection signal="body_exited" from="VisionArea" to="." method="_on_vision_area_body_exited"]
 
 [editable path="Enemy_Model"]

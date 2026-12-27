@@ -181,8 +181,7 @@ func _restore(level: Node) -> void:
 	_started_waves.clear()
 	_reached.clear()
 	for saved_id in current.gone:
-		# The shield's pickup was called shield_pickup before it became weapon_unlock
-		var id: String = saved_id.replace("shield_pickup@", "weapon_unlock@")
+		var id: String = _current_id(saved_id)
 		var node: Node = _by_id.get(id)
 		if node == null and not id.contains("@") and not id.contains(LEGACY_MAP_PATH):
 			node = level.get_node_or_null(NodePath(id))   # a node placed by hand in the scene, found by its path
@@ -213,6 +212,28 @@ func _restore(level: Node) -> void:
 
 
 # Gives every map entity of the level its id (see ID_META). Called as the level starts, once the map is built.
+# Entities renamed since a run was saved, old id prefix -> the new ones to try in turn. The shield's pickup became
+# weapon_unlock; the ranged enemy became the sniper, and the dodgers were cut (level 1's first ranged enemies and
+# level 2's melee dodgers became grunts, level 2's dodgers snipers).
+const RENAMED := {
+	"shield_pickup@": ["weapon_unlock@"],
+	"enemy_ranged@": ["enemy_sniper@", "enemy_horde@"],
+	"enemy_dodger@": ["enemy_sniper@"],
+	"enemy_melee_dodger@": ["enemy_horde@"],
+}
+
+
+# A saved id under its entity's current name: the first renamed id the level has, else the id as saved
+func _current_id(saved_id: String) -> String:
+	for old in RENAMED:
+		if saved_id.begins_with(old):
+			for new in RENAMED[old]:
+				var id: String = new + saved_id.trim_prefix(old)
+				if _by_id.has(id):
+					return id
+	return saved_id
+
+
 func _index_level(level: Node) -> void:
 	_by_id.clear()
 	var regex := RegEx.create_from_string(ENTITY_NAME)

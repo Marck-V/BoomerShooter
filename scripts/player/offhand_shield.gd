@@ -18,6 +18,7 @@ const HoverTarget = preload("res://scripts/player/hover_shield_target.gd")
 
 enum State { READY, PARRY, RECOVER, THROWN, BLOCK, BROKEN }
 enum Phase { OUT, BOUNCE, RETURN, GRAPPLE, HOVER }
+enum BeamResult { NONE, PARRIED, BLOCKED }   # what take_beam() made of a sniper's shot
 
 # --- Parry ---
 
@@ -558,6 +559,20 @@ func _check_parry() -> void:
 			continue
 		_parry_melee(enemy)
 		return
+
+
+# A sniper's beam reached the player from `from`. Parried (the parry window open, facing it): the beam goes back and
+# the sniper dies, with the full parry feedback. Blocked (the shield held up): the shield stops it and shatters.
+# Otherwise NONE, and the player takes the hit.
+func take_beam(from: Vector3) -> BeamResult:
+	var to_source := from - camera.global_position
+	if state == State.PARRY and to_source.normalized().dot(-camera.global_basis.z) >= 0.3:
+		_parry_feedback(camera.global_position + to_source.normalized() * 0.9)
+		return BeamResult.PARRIED
+	if state == State.BLOCK:
+		_break()
+		return BeamResult.BLOCKED
+	return BeamResult.NONE
 
 
 var last_block_msec := -BLOCK_SOUND_GAP_MSEC

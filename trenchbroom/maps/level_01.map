@@ -3521,13 +3521,13 @@
 }
 // entity 38
 {
-"classname" "enemy_ranged"
+"classname" "enemy_horde"
 "origin" "-256 1792 161"
 "wave" "warehouse"
 }
 // entity 39
 {
-"classname" "enemy_ranged"
+"classname" "enemy_horde"
 "origin" "-640 1792 161"
 "wave" "warehouse"
 }
@@ -3704,8 +3704,8 @@
 }
 // entity 58
 {
-"classname" "enemy_ranged"
-"origin" "208 3136 289"
+"classname" "enemy_horde"
+"origin" "208 2696 161"
 "wave" "roofs"
 }
 // entity 59
@@ -3715,8 +3715,8 @@
 }
 // entity 60
 {
-"classname" "enemy_ranged"
-"origin" "800 3168 321"
+"classname" "enemy_horde"
+"origin" "800 2720 209"
 "wave" "roofs"
 }
 // entity 61
@@ -3726,8 +3726,8 @@
 }
 // entity 62
 {
-"classname" "enemy_ranged"
-"origin" "1552 3136 289"
+"classname" "enemy_horde"
+"origin" "1040 2688 209"
 "wave" "roofs"
 }
 // entity 63
@@ -3811,25 +3811,25 @@
 }
 // entity 71
 {
-"classname" "enemy_ranged"
-"origin" "1536 1504 161"
+"classname" "enemy_horde"
+"origin" "1536 1504 1"
 "wave" "gallery"
 }
 // entity 72
 {
-"classname" "enemy_ranged"
-"origin" "1984 1504 161"
+"classname" "enemy_horde"
+"origin" "1984 1504 1"
 "wave" "gallery"
 }
 // entity 73
 {
-"classname" "enemy_ranged"
+"classname" "enemy_horde"
 "origin" "1376 1696 1"
 "wave" "gallery"
 }
 // entity 74
 {
-"classname" "enemy_ranged"
+"classname" "enemy_horde"
 "origin" "1856 1664 1"
 "wave" "gallery"
 }
@@ -4177,19 +4177,19 @@
 }
 // entity 112
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "2464 176 129"
 "wave" "ambush"
 }
 // entity 113
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "2704 176 129"
 "wave" "ambush"
 }
 // entity 114
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "2976 168 129"
 "wave" "ambush"
 }
@@ -4415,19 +4415,19 @@
 }
 // entity 133
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "4832 256 129"
 "wave" "pit"
 }
 // entity 134
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "4832 768 129"
 "wave" "pit"
 }
 // entity 135
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "4768 512 129"
 "wave" "pit"
 }
@@ -4535,25 +4535,25 @@
 }
 // entity 147
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "5280 2176 257"
 "wave" "gauntlet"
 }
 // entity 148
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "5280 2432 257"
 "wave" "gauntlet"
 }
 // entity 149
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "6176 2176 257"
 "wave" "gauntlet"
 }
 // entity 150
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "6176 2432 257"
 "wave" "gauntlet"
 }
@@ -4749,25 +4749,25 @@
 }
 // entity 171
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "5216 -1472 129"
 "wave" "tower"
 }
 // entity 172
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "6112 -1472 129"
 "wave" "tower"
 }
 // entity 173
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "5216 -832 385"
 "wave" "tower"
 }
 // entity 174
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "6112 -832 385"
 "wave" "tower"
 }

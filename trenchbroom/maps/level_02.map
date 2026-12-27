@@ -2705,7 +2705,7 @@
 }
 // entity 18
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "77 1792 1"
 "wave" "arena"
 }
@@ -2729,7 +2729,7 @@
 }
 // entity 22
 {
-"classname" "enemy_dodger"
+"classname" "enemy_sniper"
 "origin" "454 1745 1"
 "wave" "arena"
 }
@@ -2753,7 +2753,7 @@
 }
 // entity 26
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "456 1821 1"
 "wave" "arena"
 }
@@ -2777,7 +2777,7 @@
 }
 // entity 30
 {
-"classname" "enemy_dodger"
+"classname" "enemy_sniper"
 "origin" "397 2694 1"
 "wave" "arena"
 }
@@ -2801,7 +2801,7 @@
 }
 // entity 34
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "164 2135 1"
 "wave" "arena"
 }
@@ -2825,13 +2825,13 @@
 }
 // entity 38
 {
-"classname" "enemy_dodger"
+"classname" "enemy_sniper"
 "origin" "189 1752 1"
 "wave" "arena"
 }
 // entity 39
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "-128 2112 161"
 "wave" "arena"
 }
@@ -2843,7 +2843,7 @@
 }
 // entity 41
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "-128 2624 161"
 "wave" "arena"
 }
@@ -2855,7 +2855,7 @@
 }
 // entity 43
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "640 2368 161"
 "wave" "arena"
 }
@@ -3245,19 +3245,19 @@
 }
 // entity 100
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "7168 3648 -639"
 "wave" "hub"
 }
 // entity 101
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6784 3136 -799"
 "wave" "hub"
 }
 // entity 102
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "7040 3136 -799"
 "wave" "hub"
 }
@@ -3303,19 +3303,19 @@
 }
 // entity 110
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6496 1824 -895"
 "wave" "foundry"
 }
 // entity 111
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "6944 1568 -767"
 "wave" "foundry"
 }
 // entity 112
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6432 1248 -639"
 "wave" "foundry"
 }
@@ -3429,13 +3429,13 @@
 }
 // entity 128
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6560 2208 -799"
 "wave" "foundry"
 }
 // entity 129
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6880 2208 -799"
 "wave" "foundry"
 }
@@ -3517,32 +3517,32 @@
 }
 // entity 143
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6144 4864 -543"
 }
 // entity 144
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6144 5248 -543"
 }
 // entity 145
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6720 4544 -415"
 }
 // entity 146
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "7296 4288 -287"
 }
 // entity 147
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "7296 4672 -287"
 }
 // entity 148
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6528 5280 -31"
 }
 // entity 149
@@ -3644,13 +3644,13 @@
 }
 // entity 162
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "6400 4480 -799"
 "wave" "stack"
 }
 // entity 163
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "7040 4544 -799"
 "wave" "stack"
 }
@@ -3822,49 +3822,49 @@
 }
 // entity 187
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8192 3136 -703"
 "wave" "vault"
 }
 // entity 188
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8448 3136 -703"
 "wave" "vault"
 }
 // entity 189
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8832 2944 -799"
 "wave" "vault"
 }
 // entity 190
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8832 3328 -799"
 "wave" "vault"
 }
 // entity 191
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "8064 2528 -575"
 "wave" "vault"
 }
 // entity 192
 {
-"classname" "enemy_ranged"
+"classname" "enemy_sniper"
 "origin" "8576 3744 -575"
 "wave" "vault"
 }
 // entity 193
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8576 2528 -575"
 "wave" "vault"
 }
 // entity 194
 {
-"classname" "enemy_melee_dodger"
+"classname" "enemy_horde"
 "origin" "8064 3744 -575"
 "wave" "vault"
 }

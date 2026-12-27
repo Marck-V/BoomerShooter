@@ -22,7 +22,7 @@ extends Node3D
 # attack does.
 
 const PLAYER_MAX_HEALTH := 100
-const HORDE_SCENE := preload("res://scenes/enemies/enemy_melee_dodger.tscn")
+const HORDE_SCENE := preload("res://scenes/enemies/enemy_horde.tscn")
 const SPAWN_SPACING := 2.5                      # metres between enemies spawned from the menu
 const HORDE_SIZE := 8
 const BARREL_SCENE := preload("res://scenes/props/barrel.tscn")
@@ -43,10 +43,8 @@ const BARRIER_HEIGHT := 5.0
 @export var spawn_shielded := false           # enemies spawned while this is on come with a shield
 @export var spawnable: Array[PackedScene] = [
 	preload("res://scenes/enemies/enemy_horde.tscn"),
-	preload("res://scenes/enemies/enemy_melee_dodger.tscn"),
 	preload("res://scenes/enemies/enemy_swordsman.tscn"),
-	preload("res://scenes/enemies/enemy_ranged.tscn"),
-	preload("res://scenes/enemies/enemy_dodger.tscn"),
+	preload("res://scenes/enemies/enemy_sniper.tscn"),
 	preload("res://scenes/enemies/enemy_flyer.tscn"),
 	preload("res://scenes/enemies/enemy_bomber.tscn"),
 	preload("res://scenes/enemies/enemy_brute.tscn"),
@@ -191,7 +189,7 @@ func spawn_barrier_arena() -> void:
 		arena.add_child(barrier)
 		barrier.position = wall[0] + Vector3(0, BARRIER_HEIGHT * 0.5, 0)
 	# The enemies are made before the trigger: it holds the ones with its wave name out of the room until it fires
-	var ranged: PackedScene = load("res://scenes/enemies/enemy_ranged.tscn")
+	var ranged: PackedScene = load("res://scenes/enemies/enemy_sniper.tscn")
 	var spots := [Vector3(-5, 0, -5), Vector3(5, 0, -5), Vector3(-5, 0, 5), Vector3(5, 0, 5), Vector3(0, 0, -6), Vector3(0, 0, 6)]
 	for i in spots.size():
 		var enemy := (ranged if i >= 4 else HORDE_SCENE).instantiate() as Node3D

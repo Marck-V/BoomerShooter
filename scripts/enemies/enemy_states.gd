@@ -350,52 +350,7 @@ class AttackState:
 			enemy.anim.play(enemy.attack_animation_exit)
 
 
-# --- Ranged Attack (Ranged enemies only) ---
-class RangedAttackState:
-	var enemy
-	
-	func _init(e):
-		enemy = e
-	
-	func enter():
-		enemy.velocity = Vector3.ZERO
-		enemy.should_move = false
-		# Play the enter animation: it stays on its last frame until the first shot
-		if enemy.attack_animation_enter != "":
-			enemy.anim.play(enemy.attack_animation_enter)
-	
-	func update(_delta):
-		if not is_instance_valid(enemy.target):
-			enemy.change_state("Idle")
-			return
-		
-		# Continuously aim at player (smooth rotation)
-		var target_pos = enemy.target.global_position
-		target_pos.y = enemy.global_position.y  # Keep horizontal
-		var dir_to_player = (target_pos - enemy.global_position).normalized()
-		
-		if dir_to_player.length() > 0.001:
-			var target_basis = Basis.looking_at(dir_to_player, Vector3.UP)
-			target_basis = target_basis.rotated(Vector3.UP, deg_to_rad(180))
-			enemy.global_transform.basis = enemy.global_transform.basis.slerp(
-				target_basis,
-				_delta * enemy.rotation_speed * 2.0
-			)
-		
-		# Player left range/LOS → chase to reposition
-		if not enemy.is_in_attack_range():
-			enemy.change_state("Chase")
-			return
-		
-		# Cooldown ready → shoot
-		if enemy.can_attack():
-			enemy.perform_attack()  # the shoot animation ends on its last frame
-	
-	func exit():
-		if enemy.attack_animation_exit != "":
-			enemy.anim.play(enemy.attack_animation_exit)
-
-
+# --- Attack idle: between blows, waiting out the cooldown ---
 class AttackIdleState:
 	var enemy
 
@@ -423,47 +378,6 @@ class AttackIdleState:
 		if enemy.can_attack():
 			enemy.change_state("Attack")
 			return
-
-
-# --- Dodge (Dodger enemies only): a quick sidestep, perpendicular to the line to the target ---
-class DodgeState:
-	var enemy
-	var dodge_velocity := Vector3.ZERO
-	var time_left := 0.0
-
-	func _init(e):
-		enemy = e
-
-	func enter():
-		time_left = enemy.dodge_duration
-		dodge_velocity = enemy.pick_dodge_direction() * enemy.dodge_speed
-		DodgeSmear.vanish(enemy, dodge_velocity)
-		enemy.should_move = false  # nav avoidance is bypassed: the sidestep moves the body directly
-
-	func update(delta):
-		time_left -= delta
-		# Keep facing the target while sliding sideways
-		if is_instance_valid(enemy.target):
-			var to_target: Vector3 = enemy.target.global_position - enemy.global_position
-			to_target.y = 0.0
-			if to_target.length() > 0.001:
-				var target_basis := Basis.looking_at(to_target.normalized(), Vector3.UP).rotated(Vector3.UP, deg_to_rad(180))
-				enemy.global_transform.basis = enemy.global_transform.basis.slerp(target_basis, delta * enemy.rotation_speed * 2.0)
-
-		# Ease out over the last part of the step so it doesn't stop dead
-		var ease_factor := clampf(time_left / maxf(enemy.dodge_duration * 0.4, 0.001), 0.0, 1.0)
-		enemy.velocity = dodge_velocity * ease_factor
-		enemy.move_and_slide()
-
-		if time_left <= 0.0:
-			enemy.velocity = Vector3.ZERO
-			enemy.finish_dodge()
-
-	func exit():
-		enemy.velocity = Vector3.ZERO
-		enemy.is_dodging = false
-		enemy.set_dodge_vanished(false)
-		enemy.dodge_ended()
 
 
 # --- Dead ---
