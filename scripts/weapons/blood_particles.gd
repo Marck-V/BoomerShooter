@@ -153,7 +153,7 @@ func _add_mist(count: int, spread := 30.0, thickness := 1.0) -> void:
 		])
 
 		var material := FX.unshaded(Color(GLOW_BOOST, GLOW_BOOST, GLOW_BOOST), true)
-		material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES   # faces the camera and keeps each puff's size
 		material.vertex_color_use_as_albedo = true
 		material.albedo_texture = texture
 		_mist_mesh = QuadMesh.new()
@@ -171,22 +171,30 @@ func _add_mist(count: int, spread := 30.0, thickness := 1.0) -> void:
 	growth.add_point(Vector2(0.0, 0.5))
 	growth.add_point(Vector2(1.0, 1.5))
 
-	var mist := CPUParticles3D.new()
+	var growth_texture := CurveTexture.new()
+	growth_texture.curve = growth
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3.UP
+	process.spread = spread
+	process.initial_velocity_min = 0.5
+	process.initial_velocity_max = 1.6
+	process.gravity = Vector3.ZERO
+	process.damping_min = 1.0
+	process.damping_max = 2.0
+	process.scale_curve = growth_texture
+	process.scale_min = thickness
+	process.scale_max = thickness * 1.3
+	process.color_ramp = ramp
+
+	var mist := GPUParticles3D.new()
 	mist.one_shot = true
 	mist.explosiveness = 0.9
 	mist.amount = count
 	mist.lifetime = 0.4
-	mist.mesh = _mist_mesh
-	mist.direction = Vector3.UP
-	mist.spread = spread
-	mist.initial_velocity_min = 0.5
-	mist.initial_velocity_max = 1.6
-	mist.gravity = Vector3.ZERO
-	mist.damping_min = 1.0
-	mist.damping_max = 2.0
-	mist.scale_amount_curve = growth
-	mist.scale_amount_min = thickness
-	mist.scale_amount_max = thickness * 1.3
-	mist.color_ramp = fade
+	mist.process_material = process
+	mist.draw_pass_1 = _mist_mesh
+	mist.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
 	add_child(mist)
 	mist.emitting = true

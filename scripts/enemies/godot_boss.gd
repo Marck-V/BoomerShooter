@@ -794,28 +794,36 @@ func disintegrate() -> void:
 		mesh.material_override = material
 		materials.append(material)
 
-	var sparks := CPUParticles3D.new()
-	sparks.amount = 260
-	sparks.lifetime = 1.6
-	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	sparks.emission_box_extents = Vector3(BODY_RADIUS, BODY_HEIGHT * 0.5, BODY_RADIUS) * unit()
-	sparks.direction = Vector3.UP
-	sparks.spread = 50.0
-	sparks.initial_velocity_min = 1.5
-	sparks.initial_velocity_max = 5.0
-	sparks.gravity = Vector3(0, 1.5, 0)
-	sparks.scale_amount_min = 0.5
-	sparks.scale_amount_max = 1.2
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.85, 0.5, 1.0))
+	fade.set_color(1, Color(0.9, 0.2, 0.1, 0.0))
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	process.emission_box_extents = Vector3(BODY_RADIUS, BODY_HEIGHT * 0.5, BODY_RADIUS) * unit()
+	process.direction = Vector3.UP
+	process.spread = 50.0
+	process.initial_velocity_min = 1.5
+	process.initial_velocity_max = 5.0
+	process.gravity = Vector3(0, 1.5, 0)
+	process.scale_min = 0.5
+	process.scale_max = 1.2
+	process.color_ramp = ramp
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE * 0.07
 	var spark_material := FX.unshaded(Color(1.0, 0.6, 0.2))
 	spark_material.vertex_color_use_as_albedo = true
 	cube.material = spark_material
-	sparks.mesh = cube
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1.0, 0.85, 0.5, 1.0))
-	fade.set_color(1, Color(0.9, 0.2, 0.1, 0.0))
-	sparks.color_ramp = fade
+
+	var sparks := GPUParticles3D.new()
+	sparks.amount = 260
+	sparks.lifetime = 1.6
+	sparks.process_material = process
+	sparks.draw_pass_1 = cube
+	# The sparks rise up to about 10 m over their life, from anywhere on the body
+	var reach := Vector3(BODY_RADIUS, BODY_HEIGHT, BODY_RADIUS) * unit() + Vector3(6, 12, 6)
+	sparks.visibility_aabb = AABB(-reach, reach * 2.0)
 	get_tree().current_scene.add_child(sparks)
 	sparks.global_position = global_position + Vector3.UP * BODY_HEIGHT * 0.5 * unit()
 	sparks.emitting = true

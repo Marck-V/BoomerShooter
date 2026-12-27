@@ -142,26 +142,32 @@ func _add_shards() -> void:
 		Color(0.55, 0.3, 0.7, 0.0),
 	])
 
-	var shards := CPUParticles3D.new()
+	var ramp := GradientTexture1D.new()
+	ramp.gradient = fade
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = 0.4
+	process.direction = Vector3.UP
+	process.spread = 140.0
+	process.initial_velocity_min = 2.0
+	process.initial_velocity_max = 5.5
+	process.gravity = Vector3(0.0, -13.0, 0.0)
+	process.angular_velocity_min = -540.0
+	process.angular_velocity_max = 540.0
+	process.angle_min = 0.0
+	process.angle_max = 360.0
+	process.scale_min = 0.6
+	process.scale_max = 1.6
+	process.color_ramp = ramp
+
+	var shards := GPUParticles3D.new()
 	shards.one_shot = true
 	shards.explosiveness = 1.0
 	shards.randomness = 0.4
 	shards.amount = SHARD_COUNT
 	shards.lifetime = 1.3
-	shards.mesh = _shard_mesh
-	shards.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	shards.emission_sphere_radius = 0.4
-	shards.direction = Vector3.UP
-	shards.spread = 140.0
-	shards.initial_velocity_min = 2.0
-	shards.initial_velocity_max = 5.5
-	shards.gravity = Vector3(0.0, -13.0, 0.0)
-	shards.angular_velocity_min = -540.0
-	shards.angular_velocity_max = 540.0
-	shards.angle_min = 0.0
-	shards.angle_max = 360.0
-	shards.scale_amount_min = 0.6
-	shards.scale_amount_max = 1.6
-	shards.color_ramp = fade
+	shards.process_material = process
+	shards.draw_pass_1 = _shard_mesh
+	shards.visibility_aabb = AABB(Vector3(-6, -8, -6), Vector3(12, 12, 12))
 	add_child(shards)
 	shards.emitting = true

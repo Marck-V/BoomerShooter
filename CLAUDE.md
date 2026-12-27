@@ -110,6 +110,9 @@ README describes the game. This file is what to know before changing it: workflo
   getting unstuck). Ranged enemies and dodgers use the older chase in `enemy_states.gd`.
 - Effects build their glow textures and unshaded materials with `FX.radial_texture()` and `FX.unshaded()`
   (`scripts/utilities/fx.gd`). Use them instead of setting up `GradientTexture2D` / `StandardMaterial3D` by hand.
+- Particles are always `GPUParticles3D` with a `ParticleProcessMaterial`, never `CPUParticles3D`: the CPU node is deprecated
+  and the GPU one gives more control over how effects look. `FlameParticles.make_emitter()` builds a typical emitter.
+  A GPU emitter is culled by its `visibility_aabb`, so size it to where its particles fly.
 - Mouse look is applied every rendered frame in `player.gd` (`_process` / `_update_view`) with the head detached from physics
   interpolation, not in the physics tick. Mouse input uses `screen_relative` scaled by `MOUSE_SCALE`, and only while
   `Input.mouse_mode` is captured (Godot then reads raw, unaccelerated mouse input on Windows).
