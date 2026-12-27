@@ -283,7 +283,9 @@ func _physics_process(delta):
 	_update_lead_velocity(delta)
 	_update_stuck(delta)
 	super(delta)
-	if state == states["Chase"] and not _within_leash():
+	# The leash only stops a grunt that isn't in a fight: one that is keeps after the player out to AGGRO_RANGE (a wave
+	# spawned at the far end of a big hall stood flickering between idle and chase until the player came within the leash)
+	if state == states["Chase"] and not _within_leash() and not keeps_fighting():
 		change_state("Idle")
 	_turn_delta += delta
 	if thinks_this_tick(TURN_CHECK_EVERY):
@@ -721,7 +723,7 @@ func _is_committed() -> bool:
 
 # Where a committed move goes when it ends: the player may have left its vision meanwhile
 func resume_after_move() -> void:
-	change_state("Chase" if _within_leash() else "Idle")
+	change_state("Chase" if _within_leash() or keeps_fighting() else "Idle")
 
 
 func is_in_attack_range() -> bool:
