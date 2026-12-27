@@ -84,6 +84,20 @@ var can_slide = false
 var sliding = false
 var falling = false
 var play_slide_animation = false
+# Sliding lowers the player by shortening the capsule and the head, not by scaling the body: Jolt can't scale a capsule
+# unevenly, so a squashed body threw an error every tick and was shrunk evenly instead (radius too).
+const SLIDE_HEIGHT := 0.8                  # height while sliding, as a share of standing height
+@onready var collider: CollisionShape3D = $Collider
+@onready var capsule: CapsuleShape3D = collider.shape
+var _stand_head_y := 0.0
+var _stand_capsule_height := 0.0
+var _feet_y := 0.0                         # the capsule's bottom, kept in place as it shortens
+var slide_squash := 1.0:                   # 1 standing, SLIDE_HEIGHT sliding; tweened
+	set(value):
+		slide_squash = value
+		capsule.height = _stand_capsule_height * value
+		collider.position.y = _feet_y + capsule.height * 0.5
+		head_offset.y = _stand_head_y * value
 
 var dashing = false
 var dash_direction = Vector3.ZERO
@@ -175,6 +189,9 @@ func _ready():
 	# and their interpolation, which delayed it and held it to 60 updates a second. So the head (with the camera and
 	# the weapons under it) stands apart from the body's interpolated transform and is placed from it each frame.
 	head_offset = head.position
+	_stand_head_y = head_offset.y
+	_stand_capsule_height = capsule.height
+	_feet_y = collider.position.y - capsule.height * 0.5
 	head.top_level = true
 	head.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_update_view()
@@ -476,13 +493,13 @@ func handle_controls(_delta):
 	if Input.is_action_pressed("slide") and is_on_floor() and Input.is_action_pressed("move_forward") and can_slide:
 		if !play_slide_animation:
 			var slide_tween = create_tween()
-			slide_tween.tween_property(self, "scale", Vector3(1.0, 0.8, 1.0), 0.2)
+			slide_tween.tween_property(self, "slide_squash", SLIDE_HEIGHT, 0.2)
 			play_slide_animation = true
 		slide()
 
 	if Input.is_action_just_released("slide"):
 		var slide_tween = create_tween()
-		slide_tween.tween_property(self, "scale", Vector3(1.0, 1.0, 1.0), 0.2)
+		slide_tween.tween_property(self, "slide_squash", 1.0, 0.2)
 		play_slide_animation = false
 		can_slide = false
 		sliding = false
