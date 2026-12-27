@@ -188,7 +188,8 @@ def shelf(rng):
 
 
 def shelf_side(rng):
-    """The end panel of a stack: dark grained boards in a frame, with a brass index plate every meter."""
+    """Plain wood: dark grained boards with no fittings. The stacks' ends, the wall behind the shelves, the start room
+    and the doorways."""
     c = Canvas(UMBER)
     for x in range(SIZE):
         streak = rng.randint(-6, 6)
@@ -196,15 +197,6 @@ def shelf_side(rng):
             c.shade(x, y, streak + rng.randint(-2, 2))
     for x in range(0, SIZE, 16):
         c.rect(x, 0, x + 1, SIZE, DARK)
-    c.rect(0, 0, SIZE, 3, SOOT)
-    c.rect(0, SIZE - 3, SIZE, SIZE, SOOT)
-    for row in range(4):
-        y = row * 32 + 12
-        for x0 in (24, 88):
-            c.rect(x0, y, x0 + 16, y + 7, BRASS)
-            c.rect(x0, y, x0 + 16, y + 1, AMBER)
-            for i in range(3):
-                c.rect(x0 + 3 + i * 4, y + 3, x0 + 5 + i * 4, y + 5, VOID)
     return c
 
 
