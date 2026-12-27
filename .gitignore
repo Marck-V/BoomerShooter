@@ -36,3 +36,6 @@ build/
 
 # TrenchBroom autosaves
 trenchbroom/maps/autosave/
+
+# Private notes and design docs (kept locally, not shared)
+docs/

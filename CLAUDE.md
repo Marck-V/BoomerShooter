@@ -119,6 +119,10 @@ README describes the game. This file is what to know before changing it: workflo
 
 - Level 1 is the introduction: the pistol only for the first half, the shield picked up about halfway (then the grapple), and
   the shotgun given after the Godot Man boss. Enemy roster there: grunts (`enemy_horde`), ranged enemies and the boss.
+- Weapons and the shield are handed out two ways only: a `weapon_unlock` map entity (`unlocks`, `wave`, `after_wave`; a
+  weapon stands on a podium) or a boss reward (`unlocks_on_death` plus a `boss_reward` marker). Order: shotgun after the
+  Godot Man, rifle after level 2's arena fight, flamethrower at level 2's key hub, lightning gun at the start of level 3.
+  The design is in `docs/design.md`. `docs/` is the user's and Claude's private notes: gitignored, never commit it.
 - The level 2 final boss is the giant hand. It has no grab and never summons enemies.
 - The shield's hover mode (R: thrown a short way, hovers for 10 s, and ricochets shots that hit it to the nearest enemy)
   is on the base shield for now. It may become its own shield variant with its own upgrades.
