@@ -2634,7 +2634,7 @@
 "classname" "pickup"
 "origin" "256 2720 26"
 "type" "Ammo"
-"weapon_id" "rifle"
+"weapon_id" "shotgun"
 "ammo_amount" "100"
 }
 // entity 10
@@ -2948,7 +2948,7 @@
 "classname" "pickup"
 "origin" "4464 3136 -774"
 "type" "Ammo"
-"weapon_id" "lightning"
+"weapon_id" "rifle"
 }
 // entity 59
 {
@@ -3009,28 +3009,28 @@
 "classname" "pickup"
 "origin" "128 1792 26"
 "type" "Ammo"
-"weapon_id" "flamethrower"
+"weapon_id" "shotgun"
 }
 // entity 68
 {
 "classname" "pickup"
 "origin" "384 2688 26"
 "type" "Ammo"
-"weapon_id" "flamethrower"
+"weapon_id" "pistol"
 }
 // entity 69
 {
 "classname" "pickup"
 "origin" "640 2400 186"
 "type" "Ammo"
-"weapon_id" "flamethrower"
+"weapon_id" "shotgun"
 }
 // entity 70
 {
 "classname" "pickup"
 "origin" "5696 3008 -774"
 "type" "Ammo"
-"weapon_id" "flamethrower"
+"weapon_id" "shotgun"
 }
 // entity 71
 {
@@ -3372,7 +3372,7 @@
 "classname" "pickup"
 "origin" "7392 1280 -1149"
 "type" "Ammo"
-"weapon_id" "lightning"
+"weapon_id" "rifle"
 }
 // entity 122
 {
@@ -3904,7 +3904,7 @@
 "classname" "pickup"
 "origin" "8832 2528 -550"
 "type" "Ammo"
-"weapon_id" "lightning"
+"weapon_id" "rifle"
 }
 // entity 201
 {
