@@ -83,6 +83,11 @@ README describes the game. This file is what to know before changing it: workflo
   (gitignored). Scratch scripts that write renders need absolute output paths.
 - Show the user concept renders before rebuilding a model, and compare a fix against the committed version (`git show
   HEAD:<file>`) from the views the player actually sees, not only clay renders.
+- Level 3's props come from `tools/assetgen/archive_props.py`: one `.glb` per prop with `*-convcolonly` collision boxes and
+  no textures. All of them share one atlas and `archive_props_material.tres`, which `ArchiveProp` (`scripts/props/archive_prop.gd`)
+  puts on. Books in the Archive are 3D, not the painted `archive/shelf` texture: walls of bays (`archive_bookshelf`,
+  `count` wide and `tiers` high, drawn as MultiMeshes) set 0.5 m into plain wood (`archive/shelf_side`). The start room
+  and doorways are plain wood.
 - Blender's Python has numpy but not PIL (the system Python doesn't have PIL either). `hand_boss.py` has a `montage()` for
   contact sheets.
 
