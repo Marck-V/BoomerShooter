@@ -10,10 +10,12 @@ classname = "hand_boss"
 description = "The giant hand boss. Place it on the floor in the middle of a round, open-topped arena about 52 m across: it comes down through a portal above this spot and fights within arena_radius of it."
 auto_apply_to_matching_node_properties = true
 class_properties = {
-"wave": "boss"
+"wave": "boss",
+"next_level": ""
 }
 class_property_descriptions = {
-"wave": "Wave name. The boss stays out of the level until the matching wave_trigger fires, then makes its entrance"
+"wave": "Wave name. The boss stays out of the level until the matching wave_trigger fires, then makes its entrance",
+"next_level": "Level its defeat tears the world open onto (a .tscn path). Leave empty to end the game instead"
 }
 meta_properties = {
 "color": Color(0.6, 0.2, 1, 1),

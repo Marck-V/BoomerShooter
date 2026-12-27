@@ -66,6 +66,7 @@ enum Ease { SMOOTH, IN, OUT, LINEAR }
 
 @export_category("Entrance")
 @export var portal_height := 36.0           # meters above the floor that the portal opens
+@export_file("*.tscn") var next_level := ""   # when set, its defeat tears the world open onto this level (level 3, the Archive); empty ends the game
 @export var entrance_windup := 0.35        # the portal tears open with the fist still out of sight
 @export var entrance_time := 0.5            # the punch from the portal down to the water
 
@@ -1759,6 +1760,6 @@ func _death() -> void:
 	await set_portal_open(0.0, 0.9).finished   # the tear seals itself
 	portal.visible = false
 	await tree.create_timer(1.0, false).timeout
-	# The way out opens in the middle of the arena. Walking in ends the game (no next level to go to).
+	# The way out opens in the middle of the arena: a tear onto the next level, or, with none, the plain gate that ends the game
 	var player = GlobalVariables.player
-	LevelPortal.open_at(tree, Vector3(home.x, floor_y, home.z), "", player.global_position if is_instance_valid(player) else Vector3.INF)
+	LevelPortal.open_at(tree, Vector3(home.x, floor_y, home.z), next_level, player.global_position if is_instance_valid(player) else Vector3.INF, next_level != "")

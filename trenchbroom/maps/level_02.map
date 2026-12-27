@@ -3087,6 +3087,7 @@
 "classname" "hand_boss"
 "origin" "10457 3136 -799"
 "wave" "boss"
+"next_level" "res://scenes/levels/level_03.tscn"
 }
 // entity 80
 {
