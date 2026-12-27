@@ -35,8 +35,20 @@ const DEFAULTS := {
 const LIGHT_COLOR := Color(0.45, 0.55, 1.0)
 const LIGHT_ENERGY := 5.0
 const LIGHT_RANGE := 5.0
+# Where a bolt lands: streaks of white-hot sparks cooling to blue and violet as they arc away, a few round embers that
+# drift and fade a moment longer, and a brief round flash
 const SPARK_COUNT := 18
-const SPARK_LIFETIME := 0.35
+const SPARK_TIME := 0.4                  # a streak's life
+const SPARK_TRAIL := 0.07                # seconds of path each streak shows: its length
+const EMBER_COUNT := 7
+const EMBER_TIME := 0.6
+const FLASH_TIME := 0.12
+const FLASH_SIZE := 0.7
+const SPARK_LIFETIME := EMBER_TIME       # the longest of them: the bolt waits for it before it goes
+
+static var _spark_mesh: TubeTrailMesh
+static var _ember_mesh: QuadMesh
+static var _flash_mesh: QuadMesh
 
 var start := Vector3.ZERO
 var end := Vector3.ZERO
@@ -203,34 +215,126 @@ func _make_light(at: Vector3) -> OmniLight3D:
 
 
 func _spawn_sparks() -> void:
-	var spark_material := FX.unshaded(Color(2.5, 3.0, 4.0), true, true)
-	spark_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	spark_material.vertex_color_use_as_albedo = true
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.035, 0.035)
-	quad.material = spark_material
+	if _spark_mesh == null:
+		_build_spark_meshes()
+	var away := (start - end).normalized()   # back towards where the bolt came from, off the surface it hit
 
-	var fade := Gradient.new()
-	fade.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
-	fade.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.6, 0.6, 1.0, 0.8), Color(0.5, 0.3, 1.0, 0.0)])
+	# Streaks: each spark's trail is drawn as a thin round tube, thick and hot at the head, tapering to nothing behind
+	var streak_fade := Gradient.new()
+	streak_fade.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	streak_fade.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.6, 0.8, 1.0, 0.9), Color(0.5, 0.3, 1.0, 0.0)])
+	var streak_ramp := GradientTexture1D.new()
+	streak_ramp.gradient = streak_fade
+	var streak_process := ParticleProcessMaterial.new()
+	streak_process.direction = away
+	streak_process.spread = 75.0
+	streak_process.initial_velocity_min = 3.0
+	streak_process.initial_velocity_max = 8.0
+	streak_process.gravity = Vector3(0.0, -12.0, 0.0)
+	streak_process.damping_min = 1.0
+	streak_process.damping_max = 3.0
+	streak_process.scale_min = 0.6
+	streak_process.scale_max = 1.2
+	streak_process.lifetime_randomness = 0.5
+	streak_process.color_ramp = streak_ramp
+	var streaks := GPUParticles3D.new()
+	streaks.one_shot = true
+	streaks.explosiveness = 1.0
+	streaks.amount = SPARK_COUNT
+	streaks.lifetime = SPARK_TIME
+	streaks.fixed_fps = 60                # smooth trails
+	streaks.trail_enabled = true
+	streaks.trail_lifetime = SPARK_TRAIL
+	streaks.process_material = streak_process
+	streaks.draw_pass_1 = _spark_mesh
+	streaks.visibility_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	add_child(streaks)
+	streaks.global_position = end
+	streaks.emitting = true
 
-	var sparks := CPUParticles3D.new()
-	sparks.one_shot = true
-	sparks.explosiveness = 1.0
-	sparks.amount = SPARK_COUNT
-	sparks.lifetime = SPARK_LIFETIME
-	sparks.mesh = quad
-	sparks.direction = (start - end).normalized()   # back towards where the bolt came from
-	sparks.spread = 75.0
-	sparks.initial_velocity_min = 2.0
-	sparks.initial_velocity_max = 6.0
-	sparks.gravity = Vector3(0.0, -12.0, 0.0)
-	sparks.scale_amount_min = 0.5
-	sparks.scale_amount_max = 1.3
-	sparks.color_ramp = fade
-	add_child(sparks)
-	sparks.global_position = end
-	sparks.emitting = true
+	# Embers: soft round glows, slower, shrinking as they cool
+	var ember_fade := Gradient.new()
+	ember_fade.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	ember_fade.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.55, 0.75, 1.0, 0.8), Color(0.5, 0.3, 1.0, 0.0)])
+	var ember_ramp := GradientTexture1D.new()
+	ember_ramp.gradient = ember_fade
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.1))
+	var shrink_texture := CurveTexture.new()
+	shrink_texture.curve = shrink
+	var ember_process := ParticleProcessMaterial.new()
+	ember_process.direction = away
+	ember_process.spread = 90.0
+	ember_process.initial_velocity_min = 1.0
+	ember_process.initial_velocity_max = 3.5
+	ember_process.gravity = Vector3(0.0, -4.0, 0.0)
+	ember_process.damping_min = 2.0
+	ember_process.damping_max = 4.0
+	ember_process.scale_min = 0.3
+	ember_process.scale_max = 1.0
+	ember_process.scale_curve = shrink_texture
+	ember_process.lifetime_randomness = 0.5
+	ember_process.color_ramp = ember_ramp
+	var embers := GPUParticles3D.new()
+	embers.one_shot = true
+	embers.explosiveness = 0.8
+	embers.amount = EMBER_COUNT
+	embers.lifetime = EMBER_TIME
+	embers.process_material = ember_process
+	embers.draw_pass_1 = _ember_mesh
+	embers.visibility_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4))
+	add_child(embers)
+	embers.global_position = end
+	embers.emitting = true
+
+	# The flash: a round glow on the spot, gone in a blink
+	var flash := MeshInstance3D.new()
+	flash.mesh = _flash_mesh
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flash_material := (_flash_mesh.material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	flash.material_override = flash_material
+	add_child(flash)
+	flash.global_position = end + away * 0.05
+	var tween := create_tween()
+	tween.tween_property(flash_material, "albedo_color:a", 0.0, FLASH_TIME).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(flash, "scale", Vector3.ONE * 1.5, FLASH_TIME)
+	tween.tween_callback(flash.queue_free)
+
+
+# Built once and shared by every bolt
+static func _build_spark_meshes() -> void:
+	var glow := FX.radial_texture([0.0, 0.25, 1.0], [Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+
+	var streak_material := FX.unshaded(Color(2.5, 3.0, 4.0), true, true)
+	streak_material.vertex_color_use_as_albedo = true
+	streak_material.use_particle_trails = true
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 1.0))
+	taper.add_point(Vector2(1.0, 0.0))
+	_spark_mesh = TubeTrailMesh.new()
+	_spark_mesh.radius = 0.009
+	_spark_mesh.radial_steps = 6
+	_spark_mesh.sections = 5
+	_spark_mesh.section_length = 0.08
+	_spark_mesh.section_rings = 2
+	_spark_mesh.curve = taper
+	_spark_mesh.material = streak_material
+
+	var ember_material := FX.unshaded(Color(2.2, 2.7, 3.6), true, true)
+	ember_material.vertex_color_use_as_albedo = true
+	ember_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	ember_material.albedo_texture = glow
+	_ember_mesh = QuadMesh.new()
+	_ember_mesh.size = Vector2(0.045, 0.045)
+	_ember_mesh.material = ember_material
+
+	var flash_material := FX.unshaded(Color(1.6, 1.9, 2.6, 1.0), true, true)
+	flash_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	flash_material.albedo_texture = glow
+	_flash_mesh = QuadMesh.new()
+	_flash_mesh.size = Vector2(FLASH_SIZE, FLASH_SIZE)
+	_flash_mesh.material = flash_material
 
 
 # ---------------------------------------------------------------------------------------------------------------
