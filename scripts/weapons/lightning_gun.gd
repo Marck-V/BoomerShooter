@@ -21,14 +21,15 @@ const HIT_FLASH_COLOR := Color(0.3, 0.6, 1.0)   # blue, like the lightning
 # A plasma globe that lights the gun from inside, arcs crawling in it, rattling along the glass tubes on the side and
 # now and then across the claw tips. On a shot the globe flares, the claws snap open, arcs leap from each tip to the
 # muzzle and a bolt flies from the claws to whatever the shot hit.
-const ARC_ENERGY := 3.5                          # glow of the model's arcs (lightning_bolt.gdshader)
-const ARC_WIDTH := 0.007                         # half-width of an arc's glow, in the model's units (about 0.75 long)
-const ARC_REFRESH := 0.06                        # seconds between new arc shapes: the flicker
+const ARC_ENERGY := 4.5                          # glow of the model's arcs (lightning_bolt.gdshader)
+const ARC_WIDTH := 0.013                         # half-width of an arc's glow, in the model's units (about 0.75 long)
+const ARC_REFRESH := 0.07                        # seconds between new arc shapes; each strobes like the shot's bolt
+const ARC_DETAIL := 0.12                         # biggest bend of an arc, as a share of its length (see add_arc)
 const ORB_ARCS := 4
 const CLAW_ARC_CHANCE := 0.25                    # chance per refresh of an arc jumping between two claw tips
 const TUBE_COUNT := 3
 const TUBE_ARC_WIGGLE := 0.012                   # how far an arc strays from a tube's middle (the glass is 0.021)
-const TUBE_ARC_WIDTH := 0.0045                   # thinner than the other arcs, so the glass and caps still show
+const TUBE_ARC_WIDTH := 0.009                    # thinner than the other arcs, so the glass and caps still show
 
 # The shot's bolt, from the claws to the hit point (drawn by lightning_bolt.gd): thin at the gun so it doesn't fill
 # the view, full width a few metres out
@@ -53,6 +54,7 @@ var orb_light: OmniLight3D
 var core_material: StandardMaterial3D
 var core_energy := 1.0
 var arcs_mesh: ImmediateMesh
+var arcs_material: ShaderMaterial
 var arc_timer := 0.0
 var fire_glow := 0.0                             # 1 right after a shot, fading to 0
 
@@ -97,6 +99,7 @@ func _setup_orb() -> void:
 
 func _setup_arcs() -> void:
 	var material := LightningBolt.new_material(ARC_ENERGY)
+	arcs_material = material
 	arcs_mesh = ImmediateMesh.new()
 	var arcs := MeshInstance3D.new()
 	arcs.name = "Arcs"
@@ -124,6 +127,7 @@ func _process(delta: float) -> void:
 	if arc_timer <= 0.0:
 		arc_timer = ARC_REFRESH
 		_draw_arcs()
+	arcs_material.set_shader_parameter("intensity", LightningBolt.strobe(1.0 - arc_timer / ARC_REFRESH))
 
 
 # New random shapes for the arcs: some inside the globe, a couple rattling along each glass tube, sometimes one across
@@ -139,7 +143,7 @@ func _draw_arcs() -> void:
 	var bolts: Array = []
 	for i in ORB_ARCS:
 		var direction := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
-		bolts.append([centre + direction * 0.02, centre + direction * radius, 4])
+		bolts.append([centre + direction * 0.02, centre + direction * radius, randi() % 2])
 	# In each tube: one arc from an end to somewhere along it, and sometimes a second one bouncing between two points
 	for i in TUBE_COUNT:
 		var start: Vector3 = tube_ends[i * 2]
@@ -148,39 +152,26 @@ func _draw_arcs() -> void:
 		var reach := randf_range(0.45, 1.0)
 		var a := start if from_start else end
 		var b := start.lerp(end, reach) if from_start else end.lerp(start, reach)
-		bolts.append([a, b, 6, TUBE_ARC_WIGGLE, TUBE_ARC_WIDTH])
+		bolts.append([a, b, 1, TUBE_ARC_WIGGLE, TUBE_ARC_WIDTH])
 		if randf() < 0.3:
 			var t0 := randf_range(0.0, 0.5)
-			bolts.append([start.lerp(end, t0), start.lerp(end, t0 + randf_range(0.25, 0.5)), 4, TUBE_ARC_WIGGLE,
+			bolts.append([start.lerp(end, t0), start.lerp(end, t0 + randf_range(0.25, 0.5)), 0, TUBE_ARC_WIGGLE,
 					TUBE_ARC_WIDTH])
 	var tips: Array[Vector3] = []
 	for tip in claw_tips:
 		tips.append(to_model * tip.global_position)
 	if randf() < CLAW_ARC_CHANCE:
 		var a := randi() % tips.size()
-		bolts.append([tips[a], tips[(a + 1) % tips.size()], 5])
+		bolts.append([tips[a], tips[(a + 1) % tips.size()], 1])
 	if fire_glow > 0.5:
 		for tip in tips:
-			bolts.append([tip, muzzle_marker.position, 4])
+			bolts.append([tip, muzzle_marker.position, 1])
 
 	arcs_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for bolt in bolts:
-		_add_bolt(bolt[0], bolt[1], bolt[2], eye, bolt[3] if bolt.size() > 3 else INF,
-				bolt[4] if bolt.size() > 4 else ARC_WIDTH)
+	for bolt in bolts:   # [from, to, branches, max_offset, width]
+		LightningBolt.add_arc(arcs_mesh, bolt[0], bolt[1], bolt[4] if bolt.size() > 4 else ARC_WIDTH, eye, ARC_DETAIL,
+				bolt[2], bolt[3] if bolt.size() > 3 else INF)
 	arcs_mesh.surface_end()
-
-
-# A jagged arc from a to b, turned to face the eye: about `kinks` bends, never straying further than max_wiggle from
-# the straight line (inside a tube). Thickest in the middle, a little faded at its ends.
-func _add_bolt(a: Vector3, b: Vector3, kinks: int, eye: Vector3, max_wiggle := INF, width := ARC_WIDTH) -> void:
-	var points := LightningBolt.fractal(a, b, 0.2, a.distance_to(b) / (kinks * 2.0), max_wiggle)
-	var widths := PackedFloat32Array()
-	var alphas := PackedFloat32Array()
-	for i in points.size():
-		var t := float(i) / (points.size() - 1)
-		widths.append(width * lerpf(0.55, 1.0, sin(PI * t)))
-		alphas.append(lerpf(0.6, 1.0, sin(PI * t)))
-	LightningBolt.add_ribbon(arcs_mesh, points, widths, alphas, eye)
 
 
 # ---------------------------

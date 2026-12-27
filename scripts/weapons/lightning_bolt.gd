@@ -10,8 +10,9 @@ extends Node3D
 # A strike (LightningBolt.strike()) lives about a quarter of a second: it re-strikes a few times in a fresh shape,
 # flickering as it dies, flashes a light where it lands and throws sparks there.
 #
-# The static functions (fractal, roughen, add_ribbon, new_material) are for code that draws its own arcs, like the
-# electric aura and the gun's model.
+# The static functions (fractal, roughen, add_ribbon, new_material, add_arc, strobe) are for code that draws its own
+# arcs, like the electric aura, the gun's model and the lightning ammo vial. add_arc and strobe draw and flicker a small
+# arc the same way a strike does, so all the lightning in the game looks alike.
 
 const SHADER: Shader = preload("res://shaders/player/lightning_bolt.gdshader")
 
@@ -113,9 +114,7 @@ func _process(delta: float) -> void:
 		_draw()   # same shape, pulled along to where the muzzle is now
 	var into_slot := (age - slot * index) / slot
 	var peak := 1.0 - 0.25 * index
-	var level := peak * lerpf(1.0, 0.3, into_slot)
-	if randf() < 0.12:
-		level *= 0.2
+	var level := peak * strobe(into_slot)
 	material.set_shader_parameter("intensity", level)
 	for light in lights:
 		light.light_energy = LIGHT_ENERGY * level
@@ -298,6 +297,56 @@ static func roughen(control: Array[Vector3], detail := 0.25, min_segment := 0.05
 			piece.remove_at(0)
 		points.append_array(piece)
 	return points
+
+
+# How bright lightning is `into_shape` of the way (0 to 1) through the life of one of its shapes: bright when the shape
+# is new, fading fast, with the odd dark frame. Set it as the material's "intensity" every frame.
+static func strobe(into_shape: float) -> float:
+	var level := lerpf(1.0, 0.3, clampf(into_shape, 0.0, 1.0))
+	if randf() < 0.12:
+		level *= 0.2
+	return level
+
+
+# Adds one small arc from a to b, drawn the way a strike's bolt is: bent at every scale, a little thinner where it
+# lands, with `branches` side branches that thin out and fade. `width` is the glow's half-width, `detail` the biggest
+# bend as a share of the length (0.05 runs fairly straight, 0.2 twitches). With max_offset, every point stays within
+# that distance of the line from a to b, branches too (for arcs inside a tube or a globe). Call between
+# surface_begin(PRIMITIVE_TRIANGLES) and surface_end(); a, b and eye in the mesh's own space.
+static func add_arc(target: ImmediateMesh, a: Vector3, b: Vector3, width: float, eye: Vector3, detail := 0.1,
+		branches := 1, max_offset := INF) -> void:
+	var length := a.distance_to(b)
+	if length < 0.0001:
+		return
+	var main := fractal(a, b, detail, length / 24.0, max_offset)
+	var widths := PackedFloat32Array()
+	var alphas := PackedFloat32Array()
+	for i in main.size():
+		widths.append(width * lerpf(1.0, 0.75, float(i) / (main.size() - 1)))
+		alphas.append(1.0)
+	add_ribbon(target, main, widths, alphas, eye)
+
+	var direction := (b - a) / length
+	for n in branches:
+		var at := randi_range(int(main.size() * 0.3), int(main.size() * 0.85))
+		var axis := direction.cross(Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))).normalized()
+		if axis.length_squared() < 0.5:
+			continue
+		var heading := direction.rotated(axis, deg_to_rad(randf_range(20.0, 50.0)))
+		var reach := length * randf_range(0.15, 0.35)
+		var branch := fractal(main[at], main[at] + heading * reach, 0.15, reach / 10.0)
+		var branch_widths := PackedFloat32Array()
+		var branch_alphas := PackedFloat32Array()
+		for i in branch.size():
+			var t := float(i) / (branch.size() - 1)
+			if max_offset < INF:
+				var on_line := a + direction * (branch[i] - a).dot(direction)
+				var off := branch[i] - on_line
+				if off.length() > max_offset:
+					branch[i] = on_line + off.normalized() * max_offset
+			branch_widths.append(widths[at] * lerpf(0.55, 0.15, t))
+			branch_alphas.append(lerpf(0.8, 0.0, t))
+		add_ribbon(target, branch, branch_widths, branch_alphas, eye)
 
 
 # Adds a camera-facing ribbon along points to a mesh between surface_begin(PRIMITIVE_TRIANGLES) and surface_end().

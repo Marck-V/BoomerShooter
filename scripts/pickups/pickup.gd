@@ -74,6 +74,7 @@ func _build_model() -> void:
 	if model_instance:
 		model_instance.queue_free()
 		model_instance = null
+	arc_mesh = null
 	if type == "Ammo" and weapon_id == "lightning":
 		model_instance = _make_vial()
 	else:
@@ -93,17 +94,31 @@ func _build_model() -> void:
 # ---------------------------
 # Lightning ammo: one of the glass vials from the side of the lightning gun
 # ---------------------------
-# A glass tube between two copper caps, a nub on each end and a jagged arc inside, standing upright. The proportions
-# are the gun's vial's, scaled up. One mesh with three surfaces (copper, glass, arc) is built once and shared by every
-# lightning pickup, so each one costs three draw calls and no extra memory.
+# A glass tube between two copper caps, a nub on each end and lightning rattling around inside, standing upright. The
+# proportions are the gun's vial's, scaled up. The tube (copper and glass) is one mesh built once and shared by every
+# lightning pickup. The lightning is drawn the way the gun's shot is (LightningBolt.add_arc): a fresh shape every few
+# hundredths of a second, cap to cap or from a cap onto the glass, branching out to the glass and strobing as it fades,
+# and the vial jolts a little when it strikes the glass. Only vials near the camera draw new shapes.
+const LightningBolt = preload("res://scripts/weapons/lightning_bolt.gd")
 const VIAL_RADIUS := 0.038
 const VIAL_HALF := 0.095            # half the length of the glass
 const VIAL_CAP_RADIUS := 0.0455
 const VIAL_CAP_LENGTH := 0.036
 const VIAL_NUB_RADIUS := 0.02
-const VIAL_ARC_SEED := 11
+const VIAL_ARC_WIDTH := 0.02                    # half-width of the arc's glow, in the vial's units
+const VIAL_ARC_ENERGY := 4.5
+const VIAL_ARC_DETAIL := 0.3                    # twitchier than the shot's long bolt: it is crammed into a tube
+const VIAL_ARC_TIME := Vector2(0.05, 0.1)       # how long each shape lasts, at random between these
+const VIAL_STRIKE_CHANCE := 0.3                 # a shape that runs from a cap onto the glass instead of cap to cap
+const VIAL_JOLT := 0.006                        # how far the vial twitches when the lightning hits the glass
+const VIAL_REDRAW_RANGE := 30.0                 # metres: further off a vial keeps its last shape (still strobing)
 
 static var vial_mesh: ArrayMesh
+
+var arc_mesh: ImmediateMesh
+var arc_material: ShaderMaterial
+var arc_time := 0.0                             # how long the current shape lasts
+var arc_age := 0.0
 
 
 func _make_vial() -> Node3D:
@@ -114,7 +129,53 @@ func _make_vial() -> Node3D:
 	instance.mesh = vial_mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(instance)
+	arc_mesh = ImmediateMesh.new()
+	arc_material = LightningBolt.new_material(VIAL_ARC_ENERGY)
+	var arcs := MeshInstance3D.new()
+	arcs.mesh = arc_mesh
+	arcs.material_override = arc_material
+	arcs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(arcs)
+	arc_time = 0.0
+	arc_age = 0.0
 	return root
+
+
+func _update_arc(delta: float) -> void:
+	arc_age += delta
+	if arc_age >= arc_time:
+		arc_age = 0.0
+		arc_time = randf_range(VIAL_ARC_TIME.x, VIAL_ARC_TIME.y)
+		_draw_arc()
+	arc_material.set_shader_parameter("intensity", LightningBolt.strobe(arc_age / arc_time))
+
+
+# A new shape, in the vial's own space, its ribbons turned to the camera: from one cap (either end) to the other, or now
+# and then from a cap to a spot on the glass, with a branch or two clamped to the glass so they strike it
+func _draw_arc() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.global_position.distance_to(global_position) > VIAL_REDRAW_RANGE:
+		return
+	var eye := model_instance.global_transform.affine_inverse() * camera.global_position
+	var inner := VIAL_HALF - 0.004
+	var reach := VIAL_RADIUS - 0.006               # as far from the middle as the lightning goes and stays in the glass
+	var end := 1.0 if randf() < 0.5 else -1.0
+	var from := Vector3(0.0, -inner * end, 0.0)
+	var to := Vector3(0.0, inner * end, 0.0)
+	var limit := reach
+	var strikes := randf() < VIAL_STRIKE_CHANCE
+	if strikes:
+		var side := Vector2.from_angle(randf() * TAU) * reach
+		to = Vector3(side.x, randf_range(-0.5, 0.6) * inner * end, side.y)
+		limit = reach * 0.4                        # the line itself runs to the wall, so it may stray less from it
+	arc_mesh.clear_surfaces()
+	arc_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	LightningBolt.add_arc(arc_mesh, from, to, VIAL_ARC_WIDTH, eye, VIAL_ARC_DETAIL, randi_range(1, 2), limit)
+	arc_mesh.surface_end()
+	model_instance.position = Vector3.ZERO
+	if strikes or randf() < 0.3:
+		var kick := Vector2.from_angle(randf() * TAU) * VIAL_JOLT
+		model_instance.position = Vector3(kick.x, 0.0, kick.y)
 
 
 static func _build_vial_mesh() -> ArrayMesh:
@@ -163,52 +224,7 @@ static func _build_vial_mesh() -> ArrayMesh:
 	glass_material.emission_energy_multiplier = 0.3
 	mesh.surface_set_material(1, glass_material)
 
-	var arc := SurfaceTool.new()
-	arc.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = VIAL_ARC_SEED
-	var inner := VIAL_HALF - 0.004
-	_add_bolt(arc, Vector3(0.0, -inner, 0.0), Vector3(0.0, inner, 0.0), rng, 7, 0.22, 0.0045)
-	for i in 2:
-		var y := rng.randf_range(-VIAL_HALF * 0.5, VIAL_HALF * 0.5)
-		var side := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized()
-		_add_bolt(arc, Vector3(0.0, y, 0.0), Vector3(0.0, y, 0.0) + side * (VIAL_RADIUS - 0.006), rng, 3, 0.3, 0.003)
-	arc.generate_normals()
-	arc.commit(mesh)
-	var arc_material := StandardMaterial3D.new()
-	arc_material.albedo_color = Color(0.2, 0.5, 1.0)
-	arc_material.emission_enabled = true
-	arc_material.emission = Color(0.2, 0.5, 1.0)
-	arc_material.emission_energy_multiplier = 1.6
-	mesh.surface_set_material(2, arc_material)
 	return mesh
-
-
-# A jagged arc from `from` to `to`: thin square rods end to end, kinked sideways between the two
-static func _add_bolt(tool: SurfaceTool, from: Vector3, to: Vector3, rng: RandomNumberGenerator, kinks: int, jitter: float, radius: float) -> void:
-	var span := to - from
-	var side := span.cross(Vector3.RIGHT if absf(span.normalized().x) < 0.9 else Vector3.UP).normalized()
-	var up := span.cross(side).normalized()
-	var points: Array[Vector3] = [from]
-	for k in range(1, kinks):
-		var t := float(k) / kinks
-		var wiggle := span.length() * jitter * sin(PI * t)
-		points.append(from + span * t + side * rng.randf_range(-1.0, 1.0) * wiggle + up * rng.randf_range(-1.0, 1.0) * wiggle)
-	points.append(to)
-	for i in points.size() - 1:
-		_add_rod(tool, points[i], points[i + 1], radius)
-
-
-static func _add_rod(tool: SurfaceTool, a: Vector3, b: Vector3, radius: float) -> void:
-	var axis := (b - a).normalized()
-	var u := axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT).normalized() * radius
-	var w := axis.cross(u).normalized() * radius
-	var ring_a: Array[Vector3] = [a + u + w, a - u + w, a - u - w, a + u - w]
-	var ring_b: Array[Vector3] = [b + u + w, b - u + w, b - u - w, b + u - w]
-	for i in 4:
-		var j := (i + 1) % 4
-		for vertex in [ring_a[i], ring_b[i], ring_b[j], ring_a[i], ring_b[j], ring_a[j]]:
-			tool.add_vertex(vertex)
 
 
 # Soft camera-facing halo behind the model, tinted by pickup type
@@ -270,6 +286,9 @@ func _process(delta):
 	if type == "Health" and player_inside and GlobalVariables.player and GlobalVariables.player.health < 100:
 		_on_area_3d_body_entered(GlobalVariables.player)
 		return
+
+	if arc_mesh:
+		_update_arc(delta)
 
 	rotate_y(0.5 * delta)
 	position.y = base_y + sin(t) * 0.1
