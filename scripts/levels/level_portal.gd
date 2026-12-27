@@ -6,6 +6,10 @@ class_name LevelPortal
 # its main menu button: the way out of the last level.
 # Use: LevelPortal.open_at(get_tree(), floor_position, "res://scenes/levels/level_02.tscn", face_point)
 #
+# With `tear` it is a rip in the world with the next place glowing through it (WorldTear) instead of the door frame:
+# the way out of the sunset biome. Going through one fades to amber light instead of black, and the next level knows
+# the player came through a tear (arrived_by_tear), so it can drop them in through one.
+#
 # Travelling fades to black, loads the level and fades back in. The ammo for every weapon carries over (see
 # GlobalVariables.carry_ammo_over) and the player starts the new level at full health.
 
@@ -21,8 +25,14 @@ const FADE_TIME := 0.6
 const FRAME_COLOR := Color(0.05, 0.02, 0.1)
 const NEON_COLOR := Color(1.0, 0.12, 0.8)
 const NEON_BOOST := 3.0
+const TEAR_OPEN_TIME := 1.8
+const TEAR_FADE_COLOR := Color(1.0, 0.82, 0.55)
+
+# Set when travelling through a tear, and read (and cleared) by the level that loads next
+static var arrived_by_tear := false
 
 @export_file("*.tscn") var next_level := ""
+@export var tear := false
 
 var rig: Node3D                      # the frame and doorway, which rise together
 var door_material: ShaderMaterial
@@ -30,12 +40,14 @@ var light: OmniLight3D
 var open := false
 var traveling := false
 var flash := 0.0
+var world_tear: WorldTear
 
 
 # Opens the exit on the floor at `floor_position`, facing `face_point` (where the player will be coming from)
-static func open_at(tree: SceneTree, floor_position: Vector3, level_path: String, face_point := Vector3.INF) -> LevelPortal:
+static func open_at(tree: SceneTree, floor_position: Vector3, level_path: String, face_point := Vector3.INF, as_tear := false) -> LevelPortal:
 	var gate := LevelPortal.new()
 	gate.next_level = level_path
+	gate.tear = as_tear
 	tree.current_scene.add_child(gate)
 	gate.global_position = floor_position
 	if face_point != Vector3.INF:
@@ -53,6 +65,9 @@ func _ready() -> void:
 	collider.shape = shape
 	collider.position.y = DOOR_HEIGHT * 0.5
 	add_child(collider)
+	if tear:
+		_open_tear()
+		return
 
 	rig = Node3D.new()
 	rig.position.y = -(DOOR_HEIGHT + FRAME_THICKNESS + 0.5)
@@ -80,6 +95,19 @@ func _process(delta: float) -> void:
 	flash = move_toward(flash, 0.0, delta * 2.5)
 	if door_material != null:
 		door_material.set_shader_parameter("flash", flash)
+	if world_tear != null:
+		world_tear.flash = maxf(world_tear.flash, flash)
+
+
+# The tear rips open where it stands, a little taller and wider than the door would be, with a shake
+func _open_tear() -> void:
+	world_tear = WorldTear.create(Vector2(DOOR_WIDTH * 1.4, DOOR_HEIGHT * 1.15))
+	add_child(world_tear)
+	world_tear.position.y = DOOR_HEIGHT * 0.55
+	_shake_player_camera()
+	var opening := world_tear.open_to(1.0, TEAR_OPEN_TIME)
+	opening.tween_callback(func(): open = true)
+	body_entered.connect(_on_body_entered)
 
 
 func _physics_process(_delta: float) -> void:
@@ -157,16 +185,18 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	traveling = true
 	flash = 2.5
-	travel(get_tree(), next_level)
+	if tear and not next_level.is_empty():
+		arrived_by_tear = true
+	travel(get_tree(), next_level, TEAR_FADE_COLOR if tear else Color.BLACK)
 
 
 # Fades out, loads the level with the carry-over rules, and fades back in on the other side
-static func travel(tree: SceneTree, level_path: String) -> void:
+static func travel(tree: SceneTree, level_path: String, fade_color := Color.BLACK) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var fade := ColorRect.new()
-	fade.color = Color(0, 0, 0, 0)
+	fade.color = Color(fade_color, 0.0)
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(fade)
