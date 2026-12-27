@@ -8,6 +8,9 @@ extends Area3D
 # - The shield floats and spins in the open, and taking it opens a window on how to use it (the game pauses).
 # - A weapon stands on the podium the bosses' rewards use (WeaponPickup), and taking it shows the "ACQUIRED" note.
 # With `after_wave` set it stays hidden until that wave is cleared, then appears (a weapon's podium rises out of the floor).
+# With `equip` = 1 a weapon goes straight into the player's hands, so an ambush started by `wave` meets it (level 3's
+# lightning gun: a horde comes through the door the moment it is taken, and chaining bolts through it teaches what the
+# gun is for).
 
 const ShieldModel = preload("res://scripts/player/shield_model.gd")
 const PICKUP_RADIUS := 1.6
@@ -22,6 +25,7 @@ const KEY_CATCHER := preload("res://scripts/levels/window_key_catcher.gd")
 @export var wave := ""
 @export var unlocks := "shield"
 @export var after_wave := ""
+@export var equip: int = 0
 
 var model: Node3D
 var time := 0.0
@@ -61,6 +65,7 @@ func _appear(rise: bool) -> void:
 	pickup.weapon_id = unlocks
 	pickup.model_path = WeaponPickup.MODELS.get(unlocks, "")
 	pickup.rise = rise
+	pickup.equip = equip == 1
 	add_child(pickup)
 	pickup.global_position = _floor_below()
 	pickup.taken.connect(_on_weapon_taken)

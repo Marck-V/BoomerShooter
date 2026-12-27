@@ -29,6 +29,7 @@
 	wave(string) : "Wave name (match the enemies and door)" : "arena"
 	manual(integer) : "0 = starts when the player walks in. 1 = never starts by itself: something else does, e.g. a weapon_unlock with the same wave" : 0
 	spawn_interval(float) : "Seconds between one enemy of the wave appearing and the next (0.1 = all at once, 1.5 = a trickle)" : "0.1"
+	after_wave(string) : "Walking in does nothing until this wave is cleared, so two fights can't overlap. Leave empty for none" : ""
 ]
 
 @SolidClass color(255 77 77) = locked_door : "Door that slides down into the floor to open and back up to close, driven by its wave."
@@ -96,6 +97,7 @@
 	wave(string) : "Wave to start when it is taken (a wave_trigger with manual = 1). Leave empty for none" : ""
 	unlocks(string) : "What it hands over: shield, or a weapon id (shotgun, rifle, flamethrower, lightning)" : "shield"
 	after_wave(string) : "Hidden until this wave is cleared, then it appears (a weapon's podium rises out of the floor). Leave empty to be there from the start" : ""
+	equip(integer) : "1 = a weapon goes straight into the player's hands when taken" : 0
 ]
 
 @SolidClass color(255 255 77) = hint_trigger : "Invisible volume. The first time the player walks in, a note appears at the bottom of the screen and fades out."

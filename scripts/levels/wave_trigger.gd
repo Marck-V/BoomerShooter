@@ -11,11 +11,13 @@ signal cleared   # every enemy of the wave is dead (a weapon_unlock with after_w
 @export var wave := ""
 @export var manual: int = 0           # 1: walking in does nothing; something else starts the wave by calling start()
 @export var spawn_interval := 0.1     # seconds between enemies appearing
+@export var after_wave := ""          # walking in does nothing until this wave is cleared (so two fights can't overlap)
 
 var held: Array[Node] = []
 var parents := {}          # held enemy -> the node it will be added back to
 var remaining := {}        # enemies from this wave that have not died yet (including ones not spawned yet)
 var triggered := false
+var armed := true
 
 
 func _ready() -> void:
@@ -24,6 +26,31 @@ func _ready() -> void:
 	for i in 3:
 		await get_tree().process_frame
 	_hold_wave_enemies()
+	_wait_for_after_wave()
+
+
+# A wave already begun when the level loaded (from a checkpoint) never brings its enemies back, so it can't be cleared:
+# it counts as done. Otherwise this trigger arms when that wave's last enemy dies, and starts if the player is already
+# standing in it.
+func _wait_for_after_wave() -> void:
+	if after_wave.is_empty() or Checkpoints.is_wave_done(after_wave):
+		return
+	for trigger in get_tree().current_scene.find_children("*", "Area3D", true, false):
+		if trigger != self and trigger.has_signal("cleared") and "wave" in trigger and trigger.wave == after_wave:
+			armed = false
+			trigger.cleared.connect(_arm, CONNECT_ONE_SHOT)
+			return
+	push_warning("%s: no wave_trigger has the wave \"%s\", so it is armed straight away" % [name, after_wave])
+
+
+func _arm() -> void:
+	armed = true
+	if manual == 1:
+		return
+	for body in get_overlapping_bodies():
+		if body.is_in_group("Player"):
+			start()
+			return
 
 
 func _exit_tree() -> void:
@@ -57,7 +84,7 @@ func _hold_wave_enemies() -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if manual == 1 or not body.is_in_group("Player"):
+	if manual == 1 or not armed or not body.is_in_group("Player"):
 		return
 	start()
 

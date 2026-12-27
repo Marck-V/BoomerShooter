@@ -19,7 +19,7 @@ const MODELS := {
 
 const PODIUM_SIZE := Vector3(1.8, 0.935, 1.8)
 const RISE_TIME := 1.4
-const SINK_TIME := 1.6
+const SINK_TIME := 0.6             # quick: a wave often starts the moment the weapon is taken
 const MODEL_LENGTH := 1.5             # the weapon is scaled to this long
 const HOVER_HEIGHT := 0.9             # above the podium's top
 const SPIN_SPEED := 1.3
@@ -30,6 +30,7 @@ const NOTE_TIME := 8.0
 var weapon_id := "shotgun"
 var model_path := ""
 var rise := true                      # false: already standing when it appears (nothing to watch rise)
+var equip := false                    # put it straight into the player's hands as it is taken
 var podium: StaticBody3D
 var display: Node3D
 var light: OmniLight3D
@@ -166,7 +167,11 @@ func _take() -> void:
 	light.visible = false
 	var slot := {"pistol": "weapon_1", "shotgun": "weapon_2", "rifle": "weapon_3", "flamethrower": "weapon_4", "lightning": "weapon_5"}
 	var lines: Array = []
-	if slot.has(weapon_id):
+	if equip:
+		var player := get_tree().get_first_node_in_group("Player")
+		if player and player.has_method("equip_weapon"):
+			player.equip_weapon(weapon_id)
+	elif slot.has(weapon_id):
 		lines.append("Press %s to equip it." % NoteBox.key(slot[weapon_id]))
 	NoteBox.show_note(get_tree(), "%s ACQUIRED" % weapon_id.to_upper(), lines, NOTE_TIME)
 	taken.emit()

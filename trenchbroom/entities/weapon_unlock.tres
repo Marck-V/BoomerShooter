@@ -12,12 +12,14 @@ auto_apply_to_matching_node_properties = true
 class_properties = {
 "wave": "",
 "unlocks": "shield",
-"after_wave": ""
+"after_wave": "",
+"equip": 0
 }
 class_property_descriptions = {
 "wave": "Wave to start when it is taken (a wave_trigger with manual = 1). Leave empty for none",
 "unlocks": "What it hands over: shield, or a weapon id (shotgun, rifle, flamethrower, lightning)",
-"after_wave": "Hidden until this wave is cleared, then it appears (a weapon's podium rises out of the floor). Leave empty to be there from the start"
+"after_wave": "Hidden until this wave is cleared, then it appears (a weapon's podium rises out of the floor). Leave empty to be there from the start",
+"equip": "1 = a weapon goes straight into the player's hands when taken"
 }
 meta_properties = {
 "color": Color(0.4, 1, 1, 1),

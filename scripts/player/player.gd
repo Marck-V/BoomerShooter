@@ -793,6 +793,14 @@ func _next_unlocked_weapon() -> int:
 	return weapon_index
 
 
+# Puts the weapon with this id in hand (a weapon_unlock with equip = 1 does it as the weapon is taken)
+func equip_weapon(id: String) -> void:
+	for index in weapon_nodes.size():
+		if weapon_nodes[index].data.weapon_id == id:
+			change_weapon(index)
+			return
+
+
 # A weapon taken away (a new profile) can't stay in hand: fall back to the first one the player has
 func _on_unlocks_changed() -> void:
 	if not _weapon_unlocked(weapon_index):
