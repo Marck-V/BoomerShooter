@@ -225,7 +225,7 @@ func _show_window() -> void:
 
 	var close := func() -> void:
 		get_tree().paused = false
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		GlobalVariables.capture_mouse()
 		layer.queue_free()
 		queue_free()
 	button.pressed.connect(close)

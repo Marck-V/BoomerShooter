@@ -55,6 +55,11 @@ README describes the game. This file is what to know before changing it: workflo
 
 - The Godot editor is driven through the godot-ai MCP tools: `project_run`, `editor_manage` with `game_eval`,
   `editor_screenshot` and `logs_read`.
+- Games Claude launches don't take the user's mouse or focus: a hook on `project_run` (`.claude/hooks/agent_run.py`,
+  set in `.claude/settings.json`) writes `override.cfg`, and the game reads and deletes it at startup
+  (`GlobalVariables._check_agent_run`). The window opens behind theirs, can't take the keyboard, and doesn't grab the
+  mouse until they click into it. It still runs and renders at full speed for evals and screenshots. Grab the mouse
+  through `GlobalVariables.capture_mouse()`, never by setting `Input.mouse_mode` to captured directly.
 - Test enemies, bosses, weapons and effects in `scenes/test_scenes/test_room.tscn` (god mode, empty room). Don't make
   throwaway test scenes. Drive it from `game_eval` through the scene root: `spawn(scene, distance, angle, shielded)`,
   `spawn_horde()`, `build_ramp_course()` (ramps of different widths and slopes for climbing tests), `clear_enemies()`,

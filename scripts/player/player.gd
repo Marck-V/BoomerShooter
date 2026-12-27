@@ -177,7 +177,7 @@ var keys := {}   # colours of the level keys the player holds; a respawn gives b
 @onready var psx_material: ShaderMaterial = $PSXOverlay/PSXRect.material
 
 func _ready():
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	GlobalVariables.capture_mouse()
 	current_movement_speed = base_movement_speed
 
 	raycast.enabled = true
@@ -473,7 +473,7 @@ func _input(event):
 
 func handle_controls(_delta):
 	if Input.is_action_just_pressed("mouse_capture"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		GlobalVariables.capture_mouse()
 
 	if Input.is_action_just_pressed("mouse_capture_exit"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

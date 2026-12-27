@@ -182,7 +182,7 @@ func _input(event: InputEvent) -> void:
 
 func on_close_button_pressed() -> void:
 	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	GlobalVariables.capture_mouse()
 	GlobalVariables.exit_upgrade_menu.emit()
 	if is_instance_valid(self):
 		self.queue_free()

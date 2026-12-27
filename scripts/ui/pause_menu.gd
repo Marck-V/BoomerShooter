@@ -38,7 +38,7 @@ func pause_game():
 func resume_game():
 	self.visible = false
 	hud.visible = true
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	GlobalVariables.capture_mouse()
 	get_tree().paused = false
 
 

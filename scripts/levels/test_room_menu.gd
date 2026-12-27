@@ -62,7 +62,7 @@ func open() -> void:
 func close() -> void:
 	_panel.visible = false
 	get_tree().paused = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	GlobalVariables.capture_mouse()
 
 
 # Unhandled, so it comes after any open UI; while open it also takes Escape, so the pause menu doesn't

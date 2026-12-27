@@ -29,6 +29,19 @@ const STAT_UPGRADES := {
 
 var _settings_save_timer: Timer
 
+# Agent runs: when Claude launches the game from the editor (through the godot-ai MCP) it shouldn't take the mouse or the
+# focus from whatever the user is doing. Right before a launch, a Claude Code hook (.claude/hooks/agent_run.py) writes
+# res://override.cfg, which Godot reads at startup on top of project.godot. It makes the window unfocusable from the
+# moment it is created (display/window/size/no_focus) and stamps the time. The game deletes the file straight away,
+# so the next run, such as the user pressing Play, is a normal one. Clicking into the window hands the game back to the
+# user: it takes focus and grabs the mouse as usual.
+const AGENT_RUN_FILE := "res://override.cfg"
+const AGENT_RUN_SETTING := "boomer/agent_run_at"
+const AGENT_RUN_FRESH := 120.0   # seconds: an older file is left over from a launch that never happened
+const MCP_INJECTED_INPUT := &"godot_ai_injected"   # meta the godot-ai helper puts on input it sends
+var agent_run := false
+var user_took_over := false
+
 signal points_changed(new_value: int)
 signal ammo_changed(weapon_id, new_value: int)
 signal health_changed(new_value: int)
@@ -117,9 +130,48 @@ func unlock(id: String) -> void:
 	unlocks_changed.emit()
 
 func _ready():
+	_check_agent_run()
 	# Emit current value to HUD, etc.
 	points_changed.emit(save_data.points)
 	load_settings()
+
+
+# Grabs the mouse for mouse look, unless this is an agent run the user hasn't clicked into. Use this instead of setting
+# Input.mouse_mode to captured directly.
+func capture_mouse() -> void:
+	if agent_run and not user_took_over:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _check_agent_run() -> void:
+	var stamped: float = ProjectSettings.get_setting(AGENT_RUN_SETTING, 0.0)
+	if stamped <= 0.0:
+		return
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(AGENT_RUN_FILE))
+	agent_run = Time.get_unix_time_from_system() - stamped < AGENT_RUN_FRESH
+	if agent_run:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		# The window is created with no_focus from override.cfg, but on Windows the flag doesn't survive startup, so set it
+		# again: nothing can bring the window forward and take the keyboard until the user clicks into it
+		get_window().unfocusable = true
+	else:
+		_hand_to_user()   # a stale file: undo the no-focus it set and behave normally
+
+
+func _hand_to_user() -> void:
+	user_took_over = true
+	var window := get_window()
+	window.unfocusable = false
+	window.grab_focus()
+	capture_mouse()
+
+
+func _input(event: InputEvent) -> void:
+	# A real click into the window during an agent run: the user wants to play
+	if agent_run and not user_took_over and event is InputEventMouseButton and event.pressed \
+			and not event.has_meta(MCP_INJECTED_INPUT):
+		_hand_to_user()
 
 
 # ---- Settings persistence ----

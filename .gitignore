@@ -39,3 +39,6 @@ trenchbroom/maps/autosave/
 
 # Private notes and design docs (kept locally, not shared)
 docs/
+
+# Written for a game run Claude starts (.claude/hooks/agent_run.py) and deleted by the game
+override.cfg
