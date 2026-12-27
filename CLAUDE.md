@@ -36,6 +36,9 @@ README describes the game. This file is what to know before changing it: workflo
 - Navigation mesh: cell size and height 0.25 m. `agent_radius` is rounded up to whole cells, so level 2's 0.4 acts as 0.5
   (the bake warns about it). Keep it at least the enemies' body radius (0.35 m), or paths hug posts and corners closer
   than a body fits. Ramps narrower than about 1 m get no mesh at a 0.5 radius.
+- Levels hand over through `LevelPortal` (a boss's `next_level`: the Godot Man's in `godot_boss_arena.tscn`, the hand
+  boss's as a map property). Leaving a biome uses the tear style (`WorldTear`, amber, fades to amber light) and sets
+  `LevelPortal.arrived_by_tear`, which the next level reads to drop the player in through a tear (`level_03.gd`).
 - Generator scripts in `tools/levelgen/active/` are temporary scaffolding. Delete a script once its section is done or the
   user starts hand-editing there. Re-running one overwrites hand edits. See `tools/levelgen/README.md`.
 
